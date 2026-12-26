@@ -262,7 +262,7 @@ struct Players {
 /* TWO TUBES, ONE BREATH. The player blows into one mouthpiece with two channels: every push, every sag and every tremble of the breath reaches both.
  * a = the tube with the holes, b = the one without: always its ground tone, but never still, because the breath is not */
 struct Twin {
-    Players a, b; float beat = 5, wide = .16f, share = .8f, level = .8f, now = 0, blown = .7f, sr = 48000, tl[64], tr[64], ul[64], ur[64]; int fill = 64; float rock = -1, wheel = 0; bool endless = false;      /* WARBLE: how much the lowest tone rocks by itself (-1: `a.warble` is set from outside), the wheel: any tone; HOLD: the drone needs no breath of its own */
+    Players a, b; float beat = 5, wide = .16f, share = .8f, level = .8f, now = 0, blown = .7f, sr = 48000, tl[64], tr[64], ul[64], ur[64]; int fill = 64; float rock = -1, wheel = 0; bool endless = false, hands = false;      /* WARBLE: how much the lowest tone rocks by itself (-1: `a.warble` is set from outside), the wheel: any tone; HOLD: the drone needs no breath of its own; `hands`: the other hand plays the second tube, it also speaks alone */
     void prepare(float x) { sr = x; a.prepare(x); b.prepare(x); a.walls = .5f; b.walls = 0; for (auto &p : b.v) p.r.s ^= 0x5bd1e995u; }
     static Solo *sounding(Players &p) { Solo *q = nullptr; for (auto &v : p.v) if (v.on && (!q || (v.gate && !q->gate))) q = &v; return q; }
     void block() {
@@ -272,6 +272,7 @@ struct Twin {
         if (x && y && x->gate) { const float s = share; y->breath += s * (x->breath - y->breath); y->slow += s * (x->slow - y->slow); y->ebb += s * (x->ebb - y->ebb); y->gust = x->gust; y->mid += s * (x->mid - y->mid); y->soulDb += .5f * (x->soulDb - y->soulDb);
             y->vph = x->vph; y->vDep = x->vDep; y->vin += .7f * (x->vin * .6f - y->vin); blown += .02f * (x->curDyn - blown); }
         if (y && endless) { y->lungs = std::max(y->lungs, .60f); y->ebb = std::min(y->ebb, .25f); }
+        if (hands && !(x && x->gate)) blown += .02f * (.75f - blown);
         /* the harder the breath, the closer the two tubes come (both rise, the narrower air column more) */
         now += .01f * (beat * (1.25f - .6f * blown) - now); b.bendAll = -now / 100; b.expr = .35f + .65f * clampf(blown / .75f, .5f, 1.15f);
         b.render(ul, ur, 64); fill = 0; }

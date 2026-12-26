@@ -5,32 +5,34 @@
 #include <atomic>
 #include "droehnt.h"
 #include "scales.h"
+#include "tape.h"
 #include "SwtdMidiLearn.h"
 #include "SwtdTuning.h"
 
 namespace drp {
-enum Param { INST, DRONE, TONE, BEAT, AIR, WOOD, EDGE, LIFE, VIB, RATE, WARBLE, SLIDE, ROOM, SIZE, VOL, HOLD, MPE, SCALE, BLACK, KIND, ROOT, NPARAM };
+enum Param { INST, DRONE, TONE, BEAT, AIR, WOOD, EDGE, LIFE, VIB, RATE, WARBLE, SLIDE, ROOM, SIZE, TAPE, VOL, HOLD, HANDS, SAG, MPE, SCALE, BLACK, KIND, ROOT, NPARAM };
 enum { FLUTE, BASS, NINSTR }; enum { T_OFF, T_ROOT, T_FIFTH, T_OCTAVE, NTONES };
-inline bool isSwitch(int p) { return p == HOLD || p == MPE || p == SCALE || p == BLACK; }
-inline bool isChoice(int p) { return p == INST || p == TONE || p >= HOLD; }
+inline bool isSwitch(int p) { return p == HOLD || p == HANDS || p == MPE || p == SCALE || p == BLACK; }
+inline bool isChoice(int p) { return p == INST || p == TONE || p == TAPE || p >= HOLD; }
 inline const char *instName(int i) { return i == BASS ? "BASS" : "DRONE FLUTE"; }
 inline const char *toneName(int i) { static const char *const N[NTONES] = { "OFF", "ROOT", "FIFTH", "OCTAVE" }; return N[juce::jlimit(0, NTONES - 1, i)]; }
 inline const char *noteName(int pc) { static const char *const N[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }; return N[((pc % 12) + 12) % 12]; }
 juce::String shownAs(int param, float value);
-inline bool ofTheSound(int p) { return p < VOL; }        /* HOLD, the scale and its root belong to the piece, not to the sound */
+inline bool ofTheSound(int p) { return p < VOL; }        /* HOLD, 2 HANDS, SAG, the scale and its root belong to the piece and the way one plays, not to the sound */
 struct Def { const char *id, *name; float lo, hi, def; const char *unit; };
 /* the start values = INIT = the first listening example, the approved sound (26.12.2026) */
 inline const Def DEF[NPARAM] = {
     { "inst", "FLUTE", 0, NINSTR - 1, FLUTE, "" }, { "drone", "DRONE", 0, 1, .62f, "" }, { "tone", "DRONE TONE", 0, NTONES - 1, T_ROOT, "" }, { "beat", "BEAT", 0, 1, .50f, "" },
     { "air", "AIR", 0, 1, .40f, "" }, { "wood", "WOOD", 0, 1, .50f, "" }, { "edge", "EDGE", 0, 1, .52f, "" }, { "life", "LIFE", 0, 1, .50f, "" }, { "vib", "VIBRATO", 0, 1, .55f, "" }, { "rate", "RATE", 2.5f, 7, 4.6f, "Hz" },
-    { "warble", "WARBLE", 0, 1, .50f, "" }, { "slide", "SLIDE", 0, 1, 0, "" }, { "room", "ROOM", 0, 1, .34f, "" }, { "size", "SIZE", 0, 1, .66f, "" }, { "vol", "VOLUME", -30, 12, 0, "dB" },
-    { "hold", "HOLD", 0, 1, 0, "" }, { "mpe", "MPE", 0, 1, 1, "" }, { "scale", "SCALE", 0, 1, 1, "" }, { "black", "BLACK KEYS", 0, 1, 0, "" }, { "kind", "SCALE KIND", 0, scales::NSCALES - 1, 0, "" }, { "root", "ROOT", 0, 11, 4, "" } };
+    { "warble", "WARBLE", 0, 1, .50f, "" }, { "slide", "SLIDE", 0, 1, 0, "" }, { "room", "ROOM", 0, 1, .34f, "" }, { "size", "SIZE", 0, 1, .66f, "" }, { "tape", "TAPE", 0, 3, 0, "" }, { "vol", "VOLUME", -30, 12, 0, "dB" },
+    { "hold", "HOLD", 0, 1, 0, "" }, { "hands", "2 HANDS", 0, 1, 0, "" }, { "sag", "SAG", 0, 3, 0, "" }, { "mpe", "MPE", 0, 1, 1, "" }, { "scale", "SCALE", 0, 1, 1, "" }, { "black", "BLACK KEYS", 0, 1, 0, "" }, { "kind", "SCALE KIND", 0, scales::NSCALES - 1, 0, "" }, { "root", "ROOT", 0, 11, 4, "" } };
 /* the two instruments in the engine, their lowest tone, and what differed between the two approved examples */
 inline int engineOf(int inst) { return inst == BASS ? dr::alive::BASS_SHAKU : dr::alive::LONG_SHAKU; }
 inline int bottomOf(int inst) { return dr::alive::BOTTOM[engineOf(inst)]; }
 inline int droneOf(int inst) { return inst == BASS ? bottomOf(BASS) - 12 : bottomOf(FLUTE); }      /* E3; E1 */
 inline float levelOf(int inst, float knob) { return knob / .62f * (inst == BASS ? 1.f : .88f); }
 inline float beatOf(int inst, float knob) { return 24 * knob * knob * (inst == BASS ? 2.f : 1.f); }      /* cents between the tubes: the bass needs twice as many for the same slow beat */
+constexpr int SPLIT = 60;      /* 2 HANDS: middle C and above is the melody, below it the left hand plays the drone, from the C an octave down */
 struct Set { int p; float v; };
 struct Preset { const char *name; std::vector<Set> set; };
 inline const std::vector<Preset> &presets()
@@ -40,9 +42,9 @@ inline const std::vector<Preset> &presets()
         /* the bass exactly as in its approved example */
         { "LOW THUNDER", { { INST, BASS }, { DRONE, .62f }, { TONE, T_ROOT }, { BEAT, .50f }, { WARBLE, .40f }, { RATE, 4.0f }, { ROOM, .32f }, { SIZE, .70f } } },
         /* one long breath over a wide valley: soft edge, slow deep vibrato, the drone a fifth up, the tubes nearly still */
-        { "FOG IN THE VALLEY", { { INST, FLUTE }, { DRONE, .46f }, { TONE, T_FIFTH }, { BEAT, .34f }, { AIR, .60f }, { WOOD, .40f }, { EDGE, .32f }, { LIFE, .42f }, { VIB, .72f }, { RATE, 3.6f }, { WARBLE, .20f }, { SLIDE, .14f }, { ROOM, .50f }, { SIZE, .74f } } },
+        { "FOG IN THE VALLEY", { { INST, FLUTE }, { DRONE, .46f }, { TONE, T_FIFTH }, { BEAT, .34f }, { AIR, .60f }, { WOOD, .40f }, { EDGE, .32f }, { LIFE, .42f }, { VIB, .72f }, { RATE, 3.6f }, { WARBLE, .20f }, { SLIDE, .14f }, { ROOM, .50f }, { SIZE, .74f }, { TAPE, 2 } } },
         /* near and dry, the wood speaks, two tubes that quarrel */
-        { "BY THE FIRE", { { INST, FLUTE }, { DRONE, .74f }, { TONE, T_ROOT }, { BEAT, .82f }, { AIR, .46f }, { WOOD, .78f }, { EDGE, .70f }, { LIFE, .80f }, { VIB, .40f }, { RATE, 5.1f }, { WARBLE, .92f }, { SLIDE, .04f }, { ROOM, .14f }, { SIZE, .40f } } } };
+        { "BY THE FIRE", { { INST, FLUTE }, { DRONE, .74f }, { TONE, T_ROOT }, { BEAT, .82f }, { AIR, .46f }, { WOOD, .78f }, { EDGE, .70f }, { LIFE, .80f }, { VIB, .40f }, { RATE, 5.1f }, { WARBLE, .92f }, { SLIDE, .04f }, { ROOM, .14f }, { SIZE, .40f }, { TAPE, 1 } } } };
     return p;
 }
 }
@@ -90,14 +92,16 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void handle(const juce::MidiMessage &);
-    void press(int note, float vel, int ch); void lift(int note);
     void play(int note, float vel, int ch); void stop(int note);
+    bool twoHands() const { return handsNow; }
+    int down() const { return instNow == drp::BASS ? 12 : 0; }      /* SCALE off: the bass sounds an octave below the keys */
     void drone(int samples);      /* brings the second tube to what it should do now */
     void silence(); void choose(); void controls(bool atOnce = false); void render(float *, float *, int);
     void tellScale();
-    dr::alive::Twin twin; swtd::Tuning tuning; scales::Tone tone[128] {}; std::atomic<uint32_t> tones { 0 };
+    dr::alive::Twin twin; dr::Tape tape; swtd::Tuning tuning; scales::Tone tone[128] {}; std::atomic<uint32_t> tones { 0 };
     struct Down { int note = 0; float vel = 0; int ch = 1; };
-    Down held[32]; int nheld = 0; bool pedal = false, waits[128] {}, isDown[128] {}; int soloNote = -1, instNow = 0;
+    struct Hand { Down held[32]; int n = 0, solo = -1; void press(Down); void lift(int note); } right, left;      /* the keys that are down, the last one sounds */
+    bool handsNow = false, pedal = false, waits[128] {}, isDown[128] {}; int instNow = 0;
     int droneNow = -1, droneLeft = 0;      /* the drone's key, and how long it still waits for the next phrase */
     float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, exprNow = 1, ease = 1, beatAt = 0; int untilControls = 0;
     juce::RangedAudioParameter *params[drp::NPARAM] {}; std::atomic<float> *raw[drp::NPARAM] {};

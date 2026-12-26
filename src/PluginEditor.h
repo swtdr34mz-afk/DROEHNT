@@ -38,26 +38,26 @@ private:
 class Bead : public juce::Component         /* a switch: a drop of resin, alight when it is on */
 {
 public:
-    Bead(Panel &p, int param, juce::Rectangle<int> area);
-    void paint(juce::Graphics &) override;
+    Bead(Panel &p, int index, int param, int width);
+    void paint(juce::Graphics &) override; void step(float dt);
     void mouseDown(const juce::MouseEvent &) override;
     void mouseEnter(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
     bool on() const;
-    const int param;
+    const int index, param; Lamp lamp;
 private:
     Panel &panel;
 };
-class Word : public juce::Component         /* the drone's tone: one of four words glows */
+class Word : public juce::Component         /* the drone's tone, SAG, TAPE: one of four words glows */
 {
 public:
-    Word(Panel &p, int tone);
+    Word(Panel &p, int index, int param, int value);
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseEnter(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
     void step(float dt);
-    const int tone; Lamp lamp;
+    bool on() const; const int index, param, value; Lamp lamp;
 private:
     Panel &panel;
 };
@@ -75,7 +75,7 @@ public:
     void fit();                              /* cuts out every light, at the screen's pixels */
     static int who(juce::Point<int>);        /* the flute's name there: 0 DRONE FLUTE, 1 BASS, -1: beside them */
     enum Place { NOWHERE, GLASS, RING }; static Place onDisc(juce::Point<int>, int *root = nullptr);
-    enum { DROPS = 0, BEADS = 12, HOLES = 16, MOUTHS = 22, BORES = 24, CELLS = 26, NAMES = 27, LAMPS = 29 };
+    enum { DROPS = 0, HOLES = 12, MOUTHS = 18, BORES = 20, CELLS = 22, NAMES = 23, LAMPS = 25 };
     float lampAt(int i) const { return lamp[i].v; }
     float other() const { return mix; }      /* 0: cherry, 1: walnut */
     static float open(int semitone, int hole);                   /* how far a finger hole is open for this tone, 0 to 1 */

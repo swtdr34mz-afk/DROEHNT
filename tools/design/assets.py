@@ -35,7 +35,7 @@ vig=1-.42*st(.42,.95,np.sqrt((xx/1500-.5)**2*1.1+(yy/960-.5)**2*1.05)*1.35)[...,
 save=lambda im,n,q=90:Image.fromarray((np.clip(im,0,1)*255+.5).astype('u1')).save(OUT+'/'+n,quality=q,subsampling=0)
 def inlay(z,m,col,gain=1.5,floor=.46):
     lum=G(z.max(-1),14*K); L=(floor+.9*lum/(lum+.22))[...,None]; edge=np.clip(sh(m,-1.0*K,-.8*K)-m,0,1)[...,None]; z=z*(1-.6*edge); return z*(1-m[...,None])+m[...,None]*np.array(col,'f4')*(1+.10*fib[...,None])*L*gain
-NAMES=((1044,176,'DRONE FLUTE'),(1196,176,'BASS')); WORDS=(('OFF',62),('ROOT',146),('FIFTH',240),('OCTAVE',346), ('OFF',610),('LIGHT',685),('MEDIUM',779),('HEAVY',873), ('OFF',1093),('LIGHT',1168),('WARM',1253),('DARK',1335)); GROUPS=(('SAG',539),('TAPE',1015)); HOLE_=[P(U(p,FY,HH)[0],my-HY,HH) for p in HOLES]; DROP=[on(i,1.023) for i in range(12)]
+NAMES=((1044,176,'DRONE FLUTE'),(1196,176,'BASS')); WORDS=(('OFF',62),('ROOT',146),('FIFTH',240),('OCTAVE',346), ('OFF',610),('LIGHT',686),('MEDIUM',785),('HEAVY',887), ('OFF',1093),('LIGHT',1169),('WARM',1259),('DARK',1346)); GROUPS=(('SAG',539),('TAPE',1015)); HOLE_=[P(U(p,FY,HH)[0],my-HY,HH) for p in HOLES]; DROP=[on(i,1.023) for i in range(12)]
 # ---- what is written on the leather, the same in all pictures
 g=new(); tag=Image.open(H_+'/../../res/swtdr34mz-tag.png').convert('RGBA'); a=tag.split()[3]; hh=int(28*k); a=a.resize((int(a.width*hh/a.height),hh),Image.LANCZOS); g.paste(255,(int(44*k),int((HEAD-14)*k)),a)
 for x,t in zip(SW,('SCALE','BLACK KEYS','MPE')): put(g,x+18,HEAD,t,18.5,.5,'l')
