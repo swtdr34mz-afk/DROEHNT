@@ -1,14 +1,16 @@
 """The panel: a double flute of cherry wood, seen from very near, on dark tooled leather. Every knob sits on a slice of a branch; one of its rings was let in with
    turquoise resin and glows as far as the knob is turned. The leather is tooled with the rings a drone would draw into sand.
-   python3 scene.py OUTDIR PERCENT SAMPLES WHAT [x y w h [suffix]]     WHAT: look | look-bass (with values)   1 unit = 100 panel units, camera high above, tilted a little"""
+   python3 scene.py OUTDIR PERCENT SAMPLES WHAT [x y w h [suffix]]     WHAT: look (with values and pointers), panel (nothing lit, no pointers), lit (the same with everything alight);
+   with -bass the walnut flute with golden blocks. The plugin cuts its lights out of `lit` and turns grain and pointer itself (assets.py, jobs.txt)   1 unit = 100 panel units, camera high above, tilted a little"""
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, common as C, maps as Q, cv2; from common import *
-out,pct,spp,what=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),sys.argv[4]; os.makedirs(out,exist_ok=True); BASS='bass' in what; fine=pct>70; pi=math.pi; st=Q.st
+out,pct,spp,what=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),sys.argv[4]; os.makedirs(out,exist_ok=True); BASS='bass' in what; LOOK='look' in what; EM=0. if 'panel' in what else 1.; fine=pct>70; pi=math.pi; st=Q.st
 s=C.reset(8); s.view_settings.view_transform='Raw'; s.view_settings.look='None'; TILT=math.radians(13); DIST=34.
 def U(px,py,z=0.):
     a,b=(px-750)/(100*DIST),(480-py)/(100*DIST); ct,st_=math.cos(TILT),math.sin(TILT); d=(a,st_+b*ct,-ct+b*st_); t=(z-ct*DIST)/d[2]; return a*t,-st_*DIST+d[1]*t
 # ---------------------------------------------------------------- places, also read by draft.py
 KX=[588+159*i for i in range(6)]; KY=(566,806); VAL=[.40,.50,.52,.50,.0,.72, .42,.55,.50,.30,.34,.66]; BIG=(210,664); BIGV=.62; SW=(716,816,968,1062); FY=240; MED=622; HOLES=(806,884,962,1076,1154,1232); HY=.72; BLOCK=112; HW,HH=1.48,1.30; MR=1.24; HEAD=59
+if not LOOK: VAL=[EM]*12; BIGV=EM
 RS,RB=.715,1.66; GS,GB=.49,1.185      # the slices, and the rings of resin in them
 # ---------------------------------------------------------------- materials with short names
 class M:
@@ -95,23 +97,23 @@ def body():
     b0,b1=XE-HH*KS-.62-.0,XE-HH*KS-.36; band=st(b0-.004,b0+.004,X)*st(b1+.004,b1-.004,X); c2,h2,r2=Q.board(X,Y,Z,'walnut' if not BASS else 'cherry',8,ppu); c=Q.lerp(c,c2[...]*1.0,band); h=h*(1-band)+h2*band; lin=np.maximum(np.exp(-((X-b0)/.022)**4),np.exp(-((X-b1)/.022)**4)); ring=np.exp(-((d-(MR+.012))/.05)**2)*T*.8
     c=Q.lerp(c,(.0060,.0022,.0012),np.clip(np.maximum(np.maximum(burn*.93,edge),ring),0,1)); h=h-.30*burn; h=h*(1-lin)+.55*lin; X_=[(X-X0)/(X1-X0),v]
     m=M('body'); col,_=m.picture(c[::-1],True); _,a=m.picture(np.stack([h,ro,lin],-1)[::-1]); _,g=m.picture(np.stack([st(1.05,1.95,w)*fade,burn,edge],-1)[::-1]); sm=m.noise(1.4,det=7,ro=.66); base=m.mix(a[2],col,BR); lum=m.op('MULTIPLY',g[0],1.35)
-    m.set(Base_Color=base,Metallic=a[2],Roughness=m.rng(a[1],.2,.9,.30,.52),Normal=m.bump(a[0],.60,.034),Coat_Weight=m.op('SUBTRACT',.62,m.op('MULTIPLY',g[1],.45)),Coat_Roughness=m.rng(sm,.35,.68,.09,.24),Coat_Normal=m.bump(m.op('ADD',m.op('MULTIPLY',a[0],.5),m.op('MULTIPLY',m.noise(.9,det=2),.5)),.16,.03),Emission_Color=RES,Emission_Strength=m.op('MULTIPLY',m.op('POWER',lum,1.7),1.15))
+    m.set(Base_Color=base,Metallic=a[2],Roughness=m.rng(a[1],.2,.9,.30,.52),Normal=m.bump(a[0],.60,.034),Coat_Weight=m.op('SUBTRACT',.62,m.op('MULTIPLY',g[1],.45)),Coat_Roughness=m.rng(sm,.35,.68,.09,.24),Coat_Normal=m.bump(m.op('ADD',m.op('MULTIPLY',a[0],.5),m.op('MULTIPLY',m.noise(.9,det=2),.5)),.16,.03),Emission_Color=RES,Emission_Strength=m.op('MULTIPLY',m.op('POWER',lum,1.7),1.15*EM))
     nx,na=(2600,760) if fine else (1500,460); y,z,v,_=section(na); u=np.linspace(0,1,nx); ends=xe(z); XX=X0+u[None]*(ends[:,None]-X0); YY=np.repeat(y[:,None],nx,1); ZZ=np.repeat(z[:,None],nx,1); keep=np.ones_like(XX,bool); up=ZZ>HH*.7
     for q in hx: keep&=~((np.hypot(XX-q,YY+HY)<HR+.004)&up)
     for k in (-1,1): keep&=~((XX>bx+SH[0]-.03)&(XX<bx+SH[1]+.03)&(np.abs(YY-k*BY)<SH[2]+.03)&up)
     A=dict(cu=(XX-X0)/(X1-X0),cv=np.repeat(v[:,None],nx,1)); grid(np.stack([XX,YY,ZZ],-1),m,'body',keep=keep,par=FX,**A)
     it=np.argsort(y[z>HH*.6]); vt=lambda yy:np.interp(yy,y[z>HH*.6][it],v[z>HH*.6][it]); zt=lambda yy:np.interp(yy,y[z>HH*.6][it],z[z>HH*.6][it])
-    a_=np.linspace(0,2*pi,140,endpoint=False); wl=M('well'); wl.set(Base_Color=(.012,.0045,.0022),Roughness=.6,Emission_Color=RES,Emission_Strength=wl.op('MULTIPLY',wl.at('gl'),wl.rng(wl.noise(6,det=3),.3,.7,.45,1.0)))
+    a_=np.linspace(0,2*pi,140,endpoint=False); wl=M('well'); wl.set(Base_Color=(.012,.0045,.0022),Roughness=.6,Emission_Color=RES,Emission_Strength=wl.op('MULTIPLY',wl.at('gl'),wl.rng(wl.noise(6,det=3),.3,.7,.45*EM,1.0*EM)))
     for j,q in enumerate(hx):      # the finger holes: burnt through, the edge worn round
         rows=[]; 
         for rr,dz in ((HR+.050,.0012),(HR+.034,.0012),(HR+.020,-.004),(HR+.008,-.014),(HR,-.030),(HR-.004,-.06)): xx,yy=q+rr*np.cos(a_),-HY+rr*np.sin(a_); rows.append(np.stack([xx,yy,zt(yy)+dz],-1))
-        V=np.array(rows)[::-1]; grid(V,m,'lip',True,par=FX,cu=(V[...,0]-X0)/(X1-X0),cv=vt(V[...,1])); on=(j<(3 if BASS else 4)); g_=[0,.05,.16,.34,1.5]; V=np.array([np.stack([q+rr*np.cos(a_),-HY+rr*np.sin(a_),np.full_like(a_,HH+dz)],-1) for rr,dz in ((HR-.004,-.055),(HR-.005,-.12),(HR-.005,-.19),(HR-.02,-.20),(.001,-.202))])[::-1]; grid(V,wl,'well',True,par=FX,gl=np.repeat(np.array(g_)[::-1][:,None],140,1)*(1. if on else .0)*(.7+.3*np.sin(a_+2))[None])
+        V=np.array(rows)[::-1]; grid(V,m,'lip',True,par=FX,cu=(V[...,0]-X0)/(X1-X0),cv=vt(V[...,1])); on=(j<(3 if BASS else 4)) or not LOOK; g_=[0,.05,.16,.34,1.5]; V=np.array([np.stack([q+rr*np.cos(a_),-HY+rr*np.sin(a_),np.full_like(a_,HH+dz)],-1) for rr,dz in ((HR-.004,-.055),(HR-.005,-.12),(HR-.005,-.19),(HR-.02,-.20),(.001,-.202))])[::-1]; grid(V,wl,'well',True,par=FX,gl=np.repeat(np.array(g_)[::-1][:,None],140,1)*(1. if on else .0)*(.7+.3*np.sin(a_+2))[None])
     # the slanted end with its two bores
     L_=math.hypot(HH*KS,HH); f=L_/HH; oy,oz,_,_=section(220); eg=M('endgrain'); zz_=np.linspace(HH,0,int(HH*420),dtype='f4'); yy_=np.linspace(-HW,HW,int(2*HW*420),dtype='f4'); eY,eZ=np.meshgrid(yy_,zz_); w0=Q.field(eY.shape,170,170,71,3); eR=np.hypot(eY-.55,eZ+.62)+.022*w0; eP=eR*6.2; fr=eP-np.floor(eP); own=np.sin(np.floor(eP)*12.9898)*43758.5453; own=own-np.floor(own); ta=np.arctan2(eY-.55,eZ+.62); ray=Q.field((8,1400),4,3,72,3)[3]; ray=np.interp(ta,np.linspace(-1.6,1.6,1400),ray); dots=np.clip(Q.field(eY.shape,3.2,3.2,73,2)-.9,0,1); tt=np.clip(.66-.46*fr**2.4*(1-st(.90,1,fr))*(.4+.6*own)+.05*ray+.05*w0-.40*dots,0,1); ec=Q.ramp(tt,Q.KINDS[KIND]['cols'])*.80; ecol,_=eg.picture(ec,True); _,ea=eg.picture(np.stack([tt,tt,tt],-1))
     eg.set(Base_Color=ecol,Roughness=.40,Normal=eg.bump(ea[0],.22,.02),Coat_Weight=.5,Coat_Roughness=.16); BRR=.42      # the bore must stay below the floor of the finger holes
     o=flat([list(zip(oy,(oz-HH/2)*f))]+[circle(k*BY,0,BRR,BRR*f) for k in (-1,1)],.075,.032,eg,'end',FX); co_=np.zeros(len(o.data.vertices)*3,'f4'); o.data.vertices.foreach_get('co',co_); co_=co_.reshape(-1,3); attr(o.data,'cu',.5+co_[:,0]/(2*HW)); attr(o.data,'cv',.5+co_[:,1]/L_); n=math.hypot(KS,1); from mathutils import Matrix; o.matrix_local=Matrix.Translation((xe(HH/2)-.026/n,0,HH/2-.026*KS/n))@Matrix(((0,-KS/n,1/n,0),(1,0,0,0),(0,1/n,KS/n,0),(0,0,0,1)))
     for k in (-1,1):
-        t=np.linspace(0,2*pi,110,endpoint=False); D=[0,.1,.25,.5,.8,1.2,1.7,2.3,3.0]; V=np.array([np.stack([xe(HH/2+BRR*np.sin(t))-.01-q,k*BY+BRR*np.cos(t),HH/2+BRR*np.sin(t)],-1) for q in D]); bo=M('bore'); bo.set(Base_Color=bo.mix(bo.noise(6,(.2,1,1)),(.030,.010,.004),(.085,.030,.011)),Roughness=.34,Emission_Color=RES,Emission_Strength=bo.op('MULTIPLY',bo.at('gl'),1.)); grid(V,bo,'bore',True,par=FX,gl=np.repeat(np.array([0,0,.010,.03,.09,.25,.62,1.3,2.])[:,None],110,1)*(1. if k<0 else .8))
+        t=np.linspace(0,2*pi,110,endpoint=False); D=[0,.1,.25,.5,.8,1.2,1.7,2.3,3.0]; V=np.array([np.stack([xe(HH/2+BRR*np.sin(t))-.01-q,k*BY+BRR*np.cos(t),HH/2+BRR*np.sin(t)],-1) for q in D]); bo=M('bore'); bo.set(Base_Color=bo.mix(bo.noise(6,(.2,1,1)),(.030,.010,.004),(.085,.030,.011)),Roughness=.34,Emission_Color=RES,Emission_Strength=bo.op('MULTIPLY',bo.at('gl'),EM)); grid(V,bo,'bore',True,par=FX,gl=np.repeat(np.array([0,0,.010,.03,.09,.25,.62,1.3,2.])[:,None],110,1)*(1. if k<0 else .8))
 body()
 # ---------------------------------------------------------------- the birds: two blocks, tied on; under each a sheet of brass
 WAL=M('dark'); g_=WAL.noise(5.5,(.18,1.6,1.6),9,.7,.5); po=WAL.noise(55,(.05,1,1),3,.7); WAL.set(Base_Color=WAL.mix(WAL.rng(po,.58,.70,0,.7),WAL.ramp(g_,[(.30,(.0100,.0040,.0022)),(.5,(.034,.0135,.0062)),(.72,(.085,.036,.0150))]),(.004,.0018,.001)),Roughness=WAL.rng(g_,.3,.7,.28,.46),Normal=WAL.bump(WAL.op('ADD',WAL.op('MULTIPLY',g_,.4),WAL.op('MULTIPLY',po,-.5)),.35,.02),Coat_Weight=.55,Coat_Roughness=WAL.rng(WAL.noise(2.,det=6),.35,.7,.06,.22))
@@ -121,7 +123,7 @@ def bird(k):
     o=flat([P],.86,.034,GOLDB if BASS else WAL,'bird',FX,4); o.rotation_euler=(pi/2,0,math.radians(.7*k)); o.location=(bx,k*BY,HH+.034); 
     q=flat([rrect(.80,-.475,2.80,.475,.07),[(SH[0],-SH[2]),(SH[1],-SH[2]),(SH[1],SH[2]),(SH[0],SH[2])]],.040,.009,BRASS,'nest',FX); q.location=(bx,k*BY,HH+.014)
     for a,b in ((2.70,.385),(2.70,-.385)): z=link(lathe([(.034,0),(.034,.008),(.024,.018),(.004,.022)],BRASS.m,24),'pin',None,(bx+a,k*BY+b,HH+.030),par=FX)
-    w=M('mouth'); w.set(Base_Color=(.030,.010,.004),Roughness=.55,Emission_Color=RES,Emission_Strength=w.op('MULTIPLY',w.at('gl'),w.rng(w.noise(3,det=4),.3,.7,.5,1.1))); xs=np.array([SH[0]-.02,SH[0]-.02,SH[0]+.10,SH[1]+.02]); zs=np.array([0,-.42,-.40,.0]); V=np.array([[(bx+a,k*BY+b,HH+z) for b in (-SH[2]-.02,SH[2]+.02)] for a,z in zip(xs,zs)]); grid(V[:,::-1],w,'mouth',smooth=False,par=FX,gl=np.array([[.0]*2,[1.0]*2,[.32]*2,[.0]*2]))
+    w=M('mouth'); w.set(Base_Color=(.030,.010,.004),Roughness=.55,Emission_Color=RES,Emission_Strength=w.op('MULTIPLY',w.at('gl'),w.rng(w.noise(3,det=4),.3,.7,.5*EM,1.1*EM))); xs=np.array([SH[0]-.02,SH[0]-.02,SH[0]+.10,SH[1]+.02]); zs=np.array([0,-.42,-.40,.0]); V=np.array([[(bx+a,k*BY+b,HH+z) for b in (-SH[2]-.02,SH[2]+.02)] for a,z in zip(xs,zs)]); grid(V[:,::-1],w,'mouth',smooth=False,par=FX,gl=np.array([[.0]*2,[1.0]*2,[.32]*2,[.0]*2]))
     for b in (-1,1): grid(np.array([[(bx+a,k*BY+b*(SH[2]+.02),HH+z) for a in (SH[0]-.02,SH[1]+.02)] for z in (0,-.45)]),w,'mouth',smooth=False,par=FX,gl=np.array([[0,0],[.22,.04]]))
 for k in (-1,1): bird(k)
 SU=M('suede'); sc_=(.20,.062,.021); fz=SU.noise(26,det=8,ro=.75); SU.set(Base_Color=SU.mix(SU.rng(SU.noise(2.2,det=6),.3,.72),sc_,tuple(q*1.9 for q in sc_)),Roughness=.88,Sheen_Weight=.55,Sheen_Roughness=.4,Normal=SU.bump(fz,.55,.03))
@@ -160,13 +162,13 @@ def slice_(k,px,py,R,G,val):
     V=np.array([XY(f,th) for f in (.001,.3,.6,.8,.92)]+[XY(.945,th-.004)]+[XY(.962,th-.014)]); grid(V[:,::-1],m,'slice',True,cu=.5+V[:,::-1,0]/(2*q),cv=.5+V[:,::-1,1]/(2*q)).location=(ax,ay,0)
     V=np.array([XY(.950,th-.018),XY(.968,th+.000+.008*rough),XY(1.,th-.020+.010*rough,.008*rough),XY(1.02,th*.72,.016*rough),XY(1.03,th*.42,.018*rough),XY(1.02,th*.15,.012*rough),XY(1.,-.02)]); grid(V[:,::-1],BK,'bark',True).location=(ax,ay,0)
     knob(ax,ay,th,.78 if big else .325,val,k)
-KN=M('ebony'); g2=KN.noise(4.,(.35,3.,3.),8,.7,.3); KN.set(Base_Color=KN.ramp(g2,[(.3,(.0050,.0026,.0018)),(.55,(.0170,.0078,.0044)),(.75,(.046,.021,.0105))]),Roughness=KN.rng(g2,.3,.7,.24,.40),Normal=KN.bump(g2,.18,.012),Coat_Weight=.65,Coat_Roughness=KN.rng(KN.noise(3.,det=7,ro=.7),.35,.7,.05,.24))
+KN=M('ebony'); g2=KN.noise(4.,(.35,3.,3.),8,.7,.3) if LOOK else KN.rng(KN.noise(3.,(1.,1.,1.),4,.6),0.,1.,.36,.66); KN.set(Base_Color=KN.ramp(g2,[(.3,(.0050,.0026,.0018)),(.55,(.0170,.0078,.0044)),(.75,(.046,.021,.0105))]),Roughness=KN.rng(g2,.3,.7,.24,.40),Normal=KN.bump(g2,.18,.012),Coat_Weight=.65,Coat_Roughness=KN.rng(KN.noise(3.,det=7,ro=.7),.35,.7,.05,.24))
 PT=M('mark'); PT.set(Base_Color=(.01,.45,.41),Roughness=.10,Coat_Weight=1.,Coat_Roughness=.03,Emission_Color=(.04,.92,.80),Emission_Strength=1.0)
 def knob(x,y,z,R,val,k):
     r=np.random.default_rng(k+300); H=.50*R+.17; a=lambda *p:[(q[0]*R,z+q[1]*H,q[2]) for q in p]; prof=a((1.10,0,0),(1.10,.05,0),(1.07,.10,1),(1.075,.17,1),(1.03,.21,0),(.965,.27,0),(.945,.40,0),(.955,.58,0),(.985,.74,0),(1.0,.84,0),(.995,.91,0),(.97,.965,0),(.93,.995,0),(.885,1.0,1),(.885,1.012,1),(.835,1.012,1),(.835,.995,0),(.79,.985,0),(.65,.945,0),(.45,.915,0),(.2,.900,0),(.004,.898,0))
-    o=link(lathe(prof,None,110,[KN.m,BRASS.m],28),'knob',None,(x,y,0),(r.normal(0,.006),r.normal(0,.006),0)); o.rotation_euler[2]=math.radians(135-270*val); w=.052*R+.007; L0,L1=.30*R,.76*R; n=26; b=np.linspace(0,2*pi,n,endpoint=False); f=lambda s_,h:np.stack([w*s_*np.cos(b),np.where(np.sin(b)>0,L1-w,L0+w)+w*s_*np.sin(b),np.full(n,h)],-1); za=lambda yy:z+H*np.interp(yy/R,[0,.2,.45,.65,.79,.835],[.898,.9,.915,.945,.985,.995]); rows=[]
+    o=link(lathe(prof,None,110,[KN.m,BRASS.m],28),'knob',None,(x,y,0),(r.normal(0,.006),r.normal(0,.006),0)); o.rotation_euler[2]=math.radians(135-270*val) if LOOK else 0.; w=.052*R+.007; L0,L1=.30*R,.76*R; n=26; b=np.linspace(0,2*pi,n,endpoint=False); f=lambda s_,h:np.stack([w*s_*np.cos(b),np.where(np.sin(b)>0,L1-w,L0+w)+w*s_*np.sin(b),np.full(n,h)],-1); za=lambda yy:z+H*np.interp(yy/R,[0,.2,.45,.65,.79,.835],[.898,.9,.915,.945,.985,.995]); rows=[]
     for s_,h in ((1.18,-.01),(1.,.012),(.8,.020),(.4,.025),(.02,.026)): v=f(s_,0); v[:,2]=za(v[:,1])+h; rows.append(v)
-    q=grid(np.array(rows),PT,'mark',True); q.parent=o
+    if LOOK: q=grid(np.array(rows),PT,'mark',True); q.parent=o
 slice_(0,*BIG,RB,GB,BIGV)
 for i in range(12): slice_(i+1,KX[i%6],KY[i//6],RS,GS,VAL[i])
 # ---------------------------------------------------------------- lamps and the window
