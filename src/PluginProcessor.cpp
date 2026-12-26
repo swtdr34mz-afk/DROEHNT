@@ -70,17 +70,18 @@ void DroehntProcessor::choose() { if (const bool h = value(HANDS) > .5f; h != ha
     octNow = whole(OCT); }      /* (what sounds keeps its tone, the next key is lower; the drone moves at once) */
 void DroehntProcessor::silence() { twin.a.allOff(); twin.b.allOff(); droneNow = -1; droneLeft = 0; right = {}; left = {}; for (auto &t : tone) t.on = false; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false); }
 /* The second tube. It speaks with the first key of a phrase and ends with the last one: a player who only lifts his fingers for a moment does not stop blowing, so it waits a little.
- * HOLD: it goes on until HOLD is off or the host says stop. Another tone, root or flute under it is bound, like the melody's notes.
+ * HOLD: it goes on until HOLD is off or the DAW stops (`halted`: not every DAW sends "all notes off" then). Another tone, root or flute under it is bound, like the melody's notes.
  * 2 HANDS: the left hand plays it (`play`, `stop`), here it only ends when HOLD goes off. */
 void DroehntProcessor::drone(int samples)
 {
-    if (handsNow) { if (droneNow >= 0 && left.n == 0 && value(HOLD) < .5f) { twin.b.noteOff(droneNow); droneNow = -1; } return; }
+    const bool goes = value(HOLD) < .5f || halted;
+    if (handsNow) { if (droneNow >= 0 && left.n == 0 && goes) { twin.b.noteOff(droneNow); droneNow = -1; } return; }
     const int t = whole(TONE), pipe = scales::pipe(whole(ROOT)), key = droneOf(instNow, octNow) + pipe + (t == T_FIFTH ? 7 : t == T_OCTAVE ? 12 : 0); const float vel = instNow == BASS ? .80f : .74f;
     if (t == T_OFF) { if (droneNow >= 0) twin.b.noteOff(droneNow); droneNow = -1; return; }
     if (right.n > 0) { droneLeft = (int)(.11 * getSampleRate()); if (droneNow < 0) { twin.b.pipe = pipe; twin.b.noteOn(key, vel, tubeFor(instNow, key, pipe)); droneNow = key; } }
     if (droneNow < 0) return;
     if (key != droneNow) { twin.b.pipe = pipe; twin.b.noteOn(key, vel, tubeFor(instNow, key, pipe)); droneNow = key; }
-    if (right.n == 0 && value(HOLD) < .5f && (droneLeft -= samples) <= 0) { twin.b.noteOff(droneNow); droneNow = -1; }
+    if (right.n == 0 && goes && (droneLeft -= samples) <= 0) { twin.b.noteOff(droneNow); droneNow = -1; }
 }
 /* one line for each hand, bound: the last key wins, letting it go returns to the one still held */
 void DroehntProcessor::Hand::press(Down d) { lift(d.note); if (n == 32) { for (int i = 1; i < 32; i++) held[i - 1] = held[i]; n--; } held[n++] = d; solo = d.note; }
@@ -89,6 +90,7 @@ void DroehntProcessor::Hand::lift(int note) { int k = 0; for (int i = 0; i < n; 
 void DroehntProcessor::play(int n, float v, int ch)
 {
     if (tuning.skips(n)) return;
+    halted = false;
     const bool on = value(SCALE) > .5f, lh = handsNow && n < SPLIT; const int root = whole(ROOT), shift = lh ? 0 : 12 * octNow, bottom = lh ? droneOf(instNow, octNow) : bottomOf(instNow) - shift, lowest = lh ? juce::jmin(28, bottom) + scales::pipe(root) : LOWEST + scales::pipe(root);      /* (lower than that is only a rumble) */
     const auto t = on ? scales::map(n, value(BLACK) > .5f ? scales::BLACK : scales::WHITE, whole(KIND), root, bottom, lowest, lh ? SPLIT - 12 : SPLIT) : scales::map(n - down() - (lh ? bottomOf(FLUTE) - droneOf(FLUTE, octNow) : shift) * (lh && instNow == BASS ? 0 : 1), scales::OFF, 0, 0, 0, lowest); tone[n] = t; if (!t.on) return;
     auto &pipes = lh ? twin.b : twin.a; auto &hand = lh ? left : right; pipes.pipe = scales::pipe(root); hand.press({ n, v, ch }); pipes.noteOn(t.key, v, tubeFor(instNow, t.key, pipes.pipe), ch); if (lh) droneNow = t.key; else drone(0);
@@ -135,6 +137,7 @@ void DroehntProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuf
     auto out = [&](int from, int to) { while (from < to) { const int c = juce::jmin(to - from, (int)L.size()); render(L.data(), R.data(), c);
         if (buf.getNumChannels() >= 2) { buf.copyFrom(0, from, L.data(), c); buf.copyFrom(1, from, R.data(), c); } else if (buf.getNumChannels() == 1) for (int i = 0; i < c; i++) buf.setSample(0, from + i, .5f * (L[(size_t)i] + R[(size_t)i]));
         from += c; } };
+    if (auto *h = getPlayHead()) if (const auto at = h->getPosition()) { if (rolls && !at->getIsPlaying()) halted = true; rolls = at->getIsPlaying(); }
     tuning.update(); choose(); int pos = 0;
     for (const auto meta : midi) { const int at = juce::jlimit(0, n, meta.samplePosition); if (at > pos) { out(pos, at); pos = at; } if (meta.numBytes > 3) continue; /* (SysEx: nothing here, and copying it would need memory) */ const auto m = meta.getMessage(); if (!midiLearn.handle(m, *this, value(MPE) > .5f && m.getChannel() > 1)) handle(m); }
     if (pos < n) out(pos, n);

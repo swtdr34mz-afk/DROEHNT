@@ -29,7 +29,7 @@ inline const Def DEF[NPARAM] = {
 /* the two instruments in the engine, their lowest tone, and what differed between the two approved examples */
 inline int engineOf(int inst) { return inst == BASS ? dr::alive::BASS_SHAKU : dr::alive::LONG_SHAKU; }
 inline int bottomOf(int inst) { return dr::alive::BOTTOM[engineOf(inst)]; }
-/* OCT: the melody one or two octaves lower. The drone goes along, but never below E1 */
+/* OCT: the melody one or two octaves lower. The drone goes along down to E1 (with the root E: B0 to A#1 with another one) */
 inline int droneOf(int inst, int oct) { return inst == BASS ? bottomOf(BASS) - 12 : bottomOf(FLUTE) - 12 * oct; }      /* E3, E2, E1; the bass E1 */
 constexpr int LOWEST = 16;      /* E0, with the root E: below that is nothing to hear, there an octave comes back */
 inline int tubeFor(int inst, int key, int pipe) { return key - pipe < bottomOf(BASS) ? dr::alive::BASS_SHAKU : engineOf(inst); }      /* what lies below E2 is played by the big tube */
@@ -106,7 +106,7 @@ private:
     struct Hand { Down held[32]; int n = 0, solo = -1; void press(Down); void lift(int note); } right, left;      /* the keys that are down, the last one sounds */
     bool handsNow = false, pedal = false, waits[128] {}, isDown[128] {}; int instNow = 0, octNow = 0;
     int droneNow = -1, droneLeft = 0;      /* the drone's key, and how long it still waits for the next phrase */
-    float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, exprNow = 1, beatAt = 0; int untilControls = 0;
+    float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, exprNow = 1, beatAt = 0; bool halted = false, rolls = false; int untilControls = 0;
     juce::RangedAudioParameter *params[drp::NPARAM] {}; std::atomic<float> *raw[drp::NPARAM] {};
     std::atomic<float> breathShown[2] {}, beatShown { 0 }; std::atomic<int> blocks { 0 }, fingers { -1 }; std::atomic<bool> droneShown { false };
     juce::CriticalSection nameLock; juce::String user; std::vector<float> L, R;

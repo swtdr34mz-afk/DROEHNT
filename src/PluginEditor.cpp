@@ -135,7 +135,7 @@ void Bead::mouseDown(const juce::MouseEvent &e)
 
 Word::Word(Panel &p, int i, int pr, int v) : index(i), param(pr), value(v), panel(p)
 {
-    static const int w[12] = { 62, 82, 84, 106, 60, 82, 98, 86, 60, 82, 80, 76 }; setBounds(juce::Rectangle<int>(w[i], 44).withCentre({ (int)WORD_X[i], (int)WORD_Y })); setMouseCursor(juce::MouseCursor::PointingHandCursor); setTitle(juce::String(DEF[pr].name) + " " + shownAs(pr, (float)v)); }
+    static const int w[12] = { 62, 82, 84, 106, 60, 82, 106, 88, 60, 82, 80, 76 }; setBounds(juce::Rectangle<int>(w[i], 44).withCentre({ (int)WORD_X[i], (int)WORD_Y })); setMouseCursor(juce::MouseCursor::PointingHandCursor); setTitle(juce::String(DEF[pr].name) + " " + shownAs(pr, (float)v)); }
 bool Word::on() const { return panel.proc.whole(param) == value && !(param == TONE && panel.proc.value(HANDS) > .5f); }      /* (2 HANDS: the left hand says which tone) */
 void Word::step(float dt) { if (lamp.towards(on() ? 1.0f : 0.0f, dt, 16, 9)) repaint(); }
 void Word::paint(juce::Graphics &g)
@@ -147,6 +147,8 @@ void Word::paint(juce::Graphics &g)
 void Word::mouseDown(const juce::MouseEvent &e) { if (e.mods.isPopupMenu()) { swtd::MidiLearn::showMenuFor(*this, panel.proc.param(param)); return; } if (param == TONE && panel.proc.value(HANDS) > .5f) panel.choose(HANDS, 0); panel.choose(param, value); if (param == SAG) winsize::keep("sag", value); }
 
 /* ---- the flute. There are two pictures of each: everything dark, and everything alight. */
+/* the light around a word: round at its ends and thinning out, never a box */
+static float shine(float x, float y, float hw, float hh, float soft) { const float d = std::hypot(juce::jmax(0.0f, std::abs(x) - hw), juce::jmax(0.0f, std::abs(y) - hh)), q = 1 - sm(1.5f, soft, d); return q * std::sqrt(q); }
 void Wood::fit()
 {
     const float s = (float)panel.dark.w / 1500.0f; struct Made { juce::Image im; juce::Rectangle<float> box; }; std::vector<Made> made((size_t)(2 * LAMPS));
@@ -160,11 +162,11 @@ void Wood::fit()
         else if (l < CELLS) round(BORE_X[l - BORES], BORE_Y[l - BORES], 46, 66);
         else if (l == CELLS) m.im = cut(a, b, s, y0, { 404, 100, 640, 290 }, m.box, [](float X, float Y) {
             float q = sm(125, 130, std::hypot(X - DISC_X, (Y - DISC_Y) / .974f)) * (1 - sm(1000, 1040, X)) * sm(404, 414, X); for (int i = 0; i < 3; i++) q *= sm(22, 28, std::hypot(X - HOLE_X[i], Y - HOLE_Y[i])); const float nx = std::abs(X - NAME_X[0]), ny = std::abs(Y - NAME_Y); return q * juce::jmax(sm(84, 100, nx), sm(16, 26, ny)); });
-        else { const bool name = l < OCTS; const float x = name ? NAME_X[l - NAMES] : OCT_X[l - OCTS], y = name ? NAME_Y : OCT_Y, hw = l == NAMES ? 80.0f : name ? 32.0f : 13.0f, soft = name ? 18.0f : 10.0f; m.im = cut(a, b, s, y0, juce::Rectangle<float>(2 * (hw + soft) + 4, name ? 64.0f : 48.0f).withCentre({ x, y }), m.box, [=](float X, float Y) { return (1 - sm(hw, hw + soft, std::abs(X - x))) * (1 - sm(name ? 17.0f : 13.0f, name ? 31.0f : 23.0f, std::abs(Y - y))); }); } });
+        else { const bool name = l < OCTS; const float x = name ? NAME_X[l - NAMES] : OCT_X[l - OCTS], y = name ? NAME_Y : OCT_Y, hw = l == NAMES ? 80.0f : name ? 32.0f : 13.0f, soft = name ? 18.0f : 12.0f; m.im = cut(a, b, s, y0, juce::Rectangle<float>(2 * (hw + soft) + 4, name ? 64.0f : 48.0f).withCentre({ x, y }), m.box, [=](float X, float Y) { return shine(X - x, Y - y, hw, name ? 11.0f : 9.0f, soft); }); } });
     for (int i = 0; i < LAMPS; i++) for (int w = 0; w < 2; w++) if (auto &m = made[(size_t)(2 * i + w)]; m.im.isValid()) { lamp[i].light[w] = pics::finished(m.im); lamp[i].box = m.box; }
     strip = pics::finished(pics::image(panel.bass));
     for (auto *b : panel.beads) { const float x = BEAD_X[b->index], y = BEAD_Y[b->index]; b->lamp.light[0] = pics::finished(cut(panel.dark, panel.lit, s, 0, juce::Rectangle<float>(40, 40).withCentre({ x, y }), b->lamp.box, [=](float X, float Y) { return 1 - sm(11, 19.5f, std::hypot(X - x, Y - y)); })); }
-    for (auto *w : panel.words) { const float x = WORD_X[w->index], hw = (float)w->getWidth() * .5f; w->lamp.light[0] = pics::finished(cut(panel.dark, panel.lit, s, 0, w->getBounds().toFloat(), w->lamp.box, [=](float X, float Y) { return (1 - sm(hw - 9, hw - 1, std::abs(X - x))) * (1 - sm(14, 21, std::abs(Y - WORD_Y))); })); }
+    for (auto *w : panel.words) { const float x = WORD_X[w->index], hw = (float)w->getWidth() * .5f; w->lamp.light[0] = pics::finished(cut(panel.dark, panel.lit, s, 0, w->getBounds().toFloat(), w->lamp.box, [=](float X, float Y) { return shine(X - x, Y - WORD_Y, hw - 14, 6, 13); })); }
 }
 int Wood::who(juce::Point<int> p) { if (std::abs((float)p.y - NAME_Y) > 21) return -1; if (std::abs((float)p.x - NAME_X[0]) < 88) return 0; return std::abs((float)p.x - NAME_X[1]) < 40 ? 1 : -1; }
 int Wood::octave(juce::Point<int> p) { if (std::abs((float)p.y - OCT_Y) > 21) return -1; for (int i = 0; i < 3; i++) if (std::abs((float)p.x - OCT_X[i]) < 23.5f) return i; return -1; }
