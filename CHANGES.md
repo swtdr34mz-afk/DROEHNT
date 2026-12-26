@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- [major] A drone flute: one tube plays the melody, the other hums along with the same breath, and on the same tone they beat against each other
+
+## 1.0
+- A drone flute: one tube plays the melody, the other hums along with the same breath, and on the same tone they beat against each other
 - Two flutes, DRONE FLUTE and BASS, the bass drone goes down to 31 Hz
 - OCT: one or two octaves lower
 - 2 HANDS: the left hand plays the drone, the right hand the melody. HOLD keeps the drone going
