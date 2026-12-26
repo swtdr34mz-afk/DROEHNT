@@ -2,8 +2,8 @@
 
 ## State (26.12.2026)
 - Both sounds approved (`tools/demo.py`, `tools/demo_bass.py`), they must stay as they are. Look approved (draft 1), then HOLD, 2 HANDS, SAG and TAPE were asked for and found their places.
-- Release 1.0 was given free on 26.12.2026, with the crack at OCT -1 / -2 fixed (see The brake).
-- Not done yet: homepage card, manual page, docs/panel.png on the homepage. They come with the release.
+- 1.0 is out since 26.12.2026, with homepage card, manual and Discord post. Nothing is open here.
+- The words for the manual page lie in the homepage repo (`tools/manuals/content.py`, `M['droehnt']`), its pictures come from `dr_test DIR panel` (play.png).
 
 ## Decisions
 - INIT = listening example 1. SAG and TAPE start OFF, because the approved sound has neither (the other wind instruments start with MEDIUM / LIGHT). SAG is remembered on the computer (`winsize::kept("sag")`).
