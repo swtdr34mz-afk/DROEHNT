@@ -8,6 +8,7 @@
 ## Decisions
 - INIT = listening example 1. SAG and TAPE start OFF, because the approved sound has neither (the other wind instruments start with MEDIUM / LIGHT). SAG is remembered on the computer (`winsize::kept("sag")`).
 - SCALE on: middle C is the flute's lowest tone and the root, white keys tone by tone (BLACK KEYS: the five black ones). The BASS sounds an octave lower on the same keys, also with SCALE off.
+- OCT (0, -1, -2; asked for 26.12. as "like LOW SPLIT, but call it OCT"): shifts every key, no split point, because with SCALE on five white keys to the right play the old tones again. The drone goes along down to E1 (`droneOf`). Below E2 the big tube plays (`tubeFor`, `across`), below E1 the overtones are lifted (`deep` in `sheet`). LOWEST = E0.
 - The drone speaks with the first key of a phrase and waits 110 ms after the last one, so small gaps do not break it. HOLD: goes on until the switch or the host's stop; nothing ever sounds by itself. The wheel's bend moves the melody only.
 - 2 HANDS: middle C (60) and above is the melody; below it the left hand plays the second tube, C an octave down = the drone's lowest tone. Then no drone word is lit; a click on one leaves the mode.
 - WARBLE: by itself on the lowest tone only, the mod wheel on any tone. No sneeze here.

@@ -20,6 +20,7 @@ static const swtd::ManLine kManual[] = {
     { 'R', "TAPE", "Recorded on tape: warmer, darker, loud moments bend softly. No hiss, no crackle." },
     { 'H', "Two flutes", "" },
     { 'P', "Click DRONE FLUTE or BASS on the wood. The bass plays an octave lower and its drone starts at E1, 41 Hz. Small speakers only give you half of it.", "" },
+    { 'R', "OCT", "0, -1 or -2: everything you play sounds that many octaves lower. With SCALE on nothing gets lost at the top, it only moves five white keys to the right for each octave. The drone goes down too, but never below E1." },
     { 'H', "Scale and root", "" },
     { 'P', "Click the middle of the disc for the scale, a tone around it for the root. The flute gets longer or shorter with the root, and the drone goes with it.", "" },
     { 'H', "MPE keyboards", "" },

@@ -13,6 +13,7 @@ juce::String drp::shownAs(int p, float v)
     if (p == TONE) return toneName(juce::roundToInt(v));
     if (p == SAG) { const char *n[] = { "OFF", "LIGHT", "MEDIUM", "HEAVY" }; return n[juce::jlimit(0, 3, juce::roundToInt(v))]; }
     if (p == TAPE) { const char *n[] = { "OFF", "LIGHT", "WARM", "DARK" }; return n[juce::jlimit(0, 3, juce::roundToInt(v))]; }
+    if (p == OCT) { const char *n[] = { "0", "-1", "-2" }; return n[juce::jlimit(0, 2, juce::roundToInt(v))]; }
     if (isSwitch(p)) return v > .5f ? "ON" : "OFF";
     if (p == KIND) return juce::String("PENTA ") + scales::SCALES[juce::jlimit(0, scales::NSCALES - 1, juce::roundToInt(v))].name;
     if (p == ROOT) return noteName(juce::roundToInt(v));
@@ -45,7 +46,7 @@ void DroehntProcessor::prepareToPlay(double sr, int block)
     for (auto *q : { &twin.a, &twin.b }) { q->s.mono = true; q->s.sneeze = 0; q->s.warm = .40f; q->s.volume = .26f; q->semis = tuning.semis; }
     right = {}; left = {}; handsNow = value(HANDS) > .5f; droneNow = -1; droneLeft = 0; pedal = false; for (auto &t : tone) t = { false, 0, -1 }; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false);
     cc2 = cc11 = exprNow = 1; wheel = press1 = 0; ease = 1; beatAt = 0; untilControls = 0; vol = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
-    instNow = whole(INST); twin.a.s.inst = twin.b.s.inst = engineOf(instNow); controls(true); tape.prepare((float)sr); tape.set(tapeOf(value(TAPE))); tape.amt = tape.to; tape.tune();
+    instNow = whole(INST); octNow = whole(OCT); twin.a.across = twin.b.across = true; twin.a.s.inst = twin.b.s.inst = engineOf(instNow); controls(true); tape.prepare((float)sr); tape.set(tapeOf(value(TAPE))); tape.amt = tape.to; tape.tune();
     L.assign((size_t)juce::jmax(block, 512), 0.f); R = L; setLatencySamples((int)(sr * .003) + dr::Tape::LAG);
 }
 /* every 32 samples, so nothing steps */
@@ -56,7 +57,7 @@ void DroehntProcessor::controls(bool atOnce)
     for (auto *q : { &twin.a, &twin.b }) { auto &s = q->s; g(s.air, value(AIR)); g(s.life, value(LIFE)); g(s.vib, value(VIB)); g(s.vibHz, value(RATE)); g(s.wood, value(WOOD)); g(s.reed, value(EDGE)); g(s.room, value(ROOM)); g(s.size, value(SIZE)); s.slide = value(SLIDE); s.sag = value(SAG) / 3.f; }
     tape.set(tapeOf(value(TAPE)));
     twin.a.expr = exprNow; twin.a.pushKey = press1; twin.a.mpe = value(MPE) > .5f; twin.endless = value(HOLD) > .5f; twin.hands = handsNow; twin.b.pushKey = handsNow ? press1 : 0; twin.b.mpe = twin.a.mpe;
-    g(twin.level, levelOf(instNow, value(DRONE))); g(twin.beat, beatOf(instNow, value(BEAT))); g(twin.rock, value(WARBLE)); g(twin.wheel, wheel);
+    g(twin.level, levelOf(instNow, value(DRONE))); g(twin.beat, beatOf(instNow, octNow, value(BEAT))); g(twin.rock, value(WARBLE)); g(twin.wheel, wheel);
 }
 /* which neighbours a finger may brush: the tones of the scale; without one the player goes by what was just played */
 void DroehntProcessor::tellScale()
@@ -65,7 +66,8 @@ void DroehntProcessor::tellScale()
     twin.a.nSteps = on ? 5 : 0; for (int i = 0; i < 5; i++) twin.a.steps[i] = (float)((root + sc.st[i]) % 12);
 }
 /* the other flute, or another way to play it: before the block's notes, so that the first one already belongs to it */
-void DroehntProcessor::choose() { if (const bool h = value(HANDS) > .5f; h != handsNow) { silence(); handsNow = h; } const int in = whole(INST); if (in != instNow) { silence(); instNow = in; twin.a.s.inst = twin.b.s.inst = engineOf(in); twin.a.woodNow = twin.b.woodNow = -1; twin.level = levelOf(in, value(DRONE)); twin.beat = beatOf(in, value(BEAT)); } }
+void DroehntProcessor::choose() { if (const bool h = value(HANDS) > .5f; h != handsNow) { silence(); handsNow = h; } const int in = whole(INST); if (in != instNow) { silence(); instNow = in; twin.a.s.inst = twin.b.s.inst = engineOf(in); twin.a.woodNow = twin.b.woodNow = -1; twin.level = levelOf(in, value(DRONE)); twin.beat = beatOf(in, octNow, value(BEAT)); }
+    octNow = whole(OCT); }      /* (what sounds keeps its tone, the next key is lower; the drone moves at once) */
 void DroehntProcessor::silence() { twin.a.allOff(); twin.b.allOff(); droneNow = -1; droneLeft = 0; right = {}; left = {}; for (auto &t : tone) t.on = false; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false); }
 /* The second tube. It speaks with the first key of a phrase and ends with the last one: a player who only lifts his fingers for a moment does not stop blowing, so it waits a little.
  * HOLD: it goes on until HOLD is off or the host says stop. Another tone, root or flute under it is bound, like the melody's notes.
@@ -73,11 +75,11 @@ void DroehntProcessor::silence() { twin.a.allOff(); twin.b.allOff(); droneNow = 
 void DroehntProcessor::drone(int samples)
 {
     if (handsNow) { if (droneNow >= 0 && left.n == 0 && value(HOLD) < .5f) { twin.b.noteOff(droneNow); droneNow = -1; } return; }
-    const int t = whole(TONE), pipe = scales::pipe(whole(ROOT)), key = droneOf(instNow) + pipe + (t == T_FIFTH ? 7 : t == T_OCTAVE ? 12 : 0); const float vel = instNow == BASS ? .80f : .74f;
+    const int t = whole(TONE), pipe = scales::pipe(whole(ROOT)), key = droneOf(instNow, octNow) + pipe + (t == T_FIFTH ? 7 : t == T_OCTAVE ? 12 : 0); const float vel = instNow == BASS ? .80f : .74f;
     if (t == T_OFF) { if (droneNow >= 0) twin.b.noteOff(droneNow); droneNow = -1; return; }
-    if (right.n > 0) { droneLeft = (int)(.11 * getSampleRate()); if (droneNow < 0) { twin.b.pipe = pipe; twin.b.noteOn(key, vel); droneNow = key; } }
+    if (right.n > 0) { droneLeft = (int)(.11 * getSampleRate()); if (droneNow < 0) { twin.b.pipe = pipe; twin.b.noteOn(key, vel, tubeFor(instNow, key, pipe)); droneNow = key; } }
     if (droneNow < 0) return;
-    if (key != droneNow) { twin.b.pipe = pipe; twin.b.noteOn(key, vel); droneNow = key; }
+    if (key != droneNow) { twin.b.pipe = pipe; twin.b.noteOn(key, vel, tubeFor(instNow, key, pipe)); droneNow = key; }
     if (right.n == 0 && value(HOLD) < .5f && (droneLeft -= samples) <= 0) { twin.b.noteOff(droneNow); droneNow = -1; }
 }
 /* one line for each hand, bound: the last key wins, letting it go returns to the one still held */
@@ -87,16 +89,16 @@ void DroehntProcessor::Hand::lift(int note) { int k = 0; for (int i = 0; i < n; 
 void DroehntProcessor::play(int n, float v, int ch)
 {
     if (tuning.skips(n)) return;
-    const bool on = value(SCALE) > .5f, lh = handsNow && n < SPLIT; const int root = whole(ROOT), bottom = lh ? droneOf(instNow) : bottomOf(instNow), lowest = bottom + scales::pipe(root) - (instNow == FLUTE ? 24 : lh ? 0 : 12);      /* (lower than that is only a rumble) */
-    const auto t = on ? scales::map(n, value(BLACK) > .5f ? scales::BLACK : scales::WHITE, whole(KIND), root, bottom, lowest, lh ? SPLIT - 12 : SPLIT) : scales::map(n - down(), scales::OFF, 0, 0, 0, lowest); tone[n] = t; if (!t.on) return;
-    auto &pipes = lh ? twin.b : twin.a; auto &hand = lh ? left : right; pipes.pipe = scales::pipe(root); hand.press({ n, v, ch }); pipes.noteOn(t.key, v, -1, ch); if (lh) droneNow = t.key; else drone(0);
+    const bool on = value(SCALE) > .5f, lh = handsNow && n < SPLIT; const int root = whole(ROOT), shift = lh ? 0 : 12 * octNow, bottom = lh ? droneOf(instNow, octNow) : bottomOf(instNow) - shift, lowest = lh ? juce::jmin(28, bottom) + scales::pipe(root) : LOWEST + scales::pipe(root);      /* (lower than that is only a rumble) */
+    const auto t = on ? scales::map(n, value(BLACK) > .5f ? scales::BLACK : scales::WHITE, whole(KIND), root, bottom, lowest, lh ? SPLIT - 12 : SPLIT) : scales::map(n - down() - (lh ? bottomOf(FLUTE) - droneOf(FLUTE, octNow) : shift) * (lh && instNow == BASS ? 0 : 1), scales::OFF, 0, 0, 0, lowest); tone[n] = t; if (!t.on) return;
+    auto &pipes = lh ? twin.b : twin.a; auto &hand = lh ? left : right; pipes.pipe = scales::pipe(root); hand.press({ n, v, ch }); pipes.noteOn(t.key, v, tubeFor(instNow, t.key, pipes.pipe), ch); if (lh) droneNow = t.key; else drone(0);
 }
 void DroehntProcessor::stop(int n)
 {
     if (!tone[n].on) return;
     tone[n].on = false; const bool lh = handsNow && n < SPLIT; auto &pipes = lh ? twin.b : twin.a; auto &hand = lh ? left : right;
     hand.lift(n); if (n != hand.solo) return;
-    if (hand.n > 0) { const auto h = hand.held[hand.n - 1]; hand.solo = h.note; const auto &t = tone[h.note]; if (t.key != tone[n].key) pipes.noteOn(t.key, h.vel, -1, h.ch); if (lh) droneNow = t.key; return; }
+    if (hand.n > 0) { const auto h = hand.held[hand.n - 1]; hand.solo = h.note; const auto &t = tone[h.note]; if (t.key != tone[n].key) pipes.noteOn(t.key, h.vel, tubeFor(instNow, t.key, pipes.pipe), h.ch); if (lh) droneNow = t.key; return; }
     hand.solo = -1; if (lh && value(HOLD) > .5f) return;      /* the drone stays for the right hand */
     pipes.noteOff(tone[n].key); if (lh) droneNow = -1;
 }
@@ -140,7 +142,7 @@ void DroehntProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuf
     for (int ch = 2; ch < buf.getNumChannels(); ch++) buf.clear(ch, 0, n);
     /* what the picture shows */
     uint32_t t = 0; int f = -1; float hz = 0; const auto *x = al::Twin::sounding(twin.a), *y = al::Twin::sounding(twin.b); auto blown = [](const al::Solo *q) { return q ? juce::jlimit(0.f, 1.f, q->env * q->curDyn) : 0.f; };
-    if (x && x->gate) { t |= 1u << (((x->key % 12) + 12) % 12); f = juce::jmax(0, x->key - twin.a.pipe - al::BOTTOM[x->in]); hz = x->f; }
+    if (x && x->gate) { t |= 1u << (((x->key % 12) + 12) % 12); f = x->key - twin.a.pipe - bottomOf(instNow); if (f < 0) f = ((f % 12) + 12) % 12; hz = x->f; }
     if (handsNow && y && y->gate) t |= 1u << (((y->key % 12) + 12) % 12);
     const bool both = y && y->gate && twin.level > .02f; if (both && hz <= 0) hz = y->f;
     beatAt += (float)(n / getSampleRate()) * hz * (std::exp2(twin.now / 1200) - 1); beatAt -= std::floor(beatAt);

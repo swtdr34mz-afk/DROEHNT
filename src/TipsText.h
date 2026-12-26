@@ -4,6 +4,7 @@
 
 static const swtd::TipText kTips[] = {
     { "THE FLUTE", u8"Click DRONE FLUTE or BASS. The bass is an octave lower, its drone goes down to E1. The holes that glow are the open ones." },
+    { "OCT", u8"The whole flute one or two octaves lower. What you played before starts five white keys further to the right. The drone goes down with it, but never below E1. BASS at -2 starts at 20 Hz: you feel it more than you hear it." },
     { "THE DISC", u8"The scale. Click the middle to pick one, click a tone to make it the root. The drone follows the root." },
     { "DRONE", u8"How loud the second tube is. It has no finger holes and always plays one tone, with the same breath as the melody." },
     { "DRONE TONE", u8"What the second tube plays: nothing, the root, its fifth or its octave. You can change it while it sounds." },

@@ -10,10 +10,10 @@
 #include "SwtdTuning.h"
 
 namespace drp {
-enum Param { INST, DRONE, TONE, BEAT, AIR, WOOD, EDGE, LIFE, VIB, RATE, WARBLE, SLIDE, ROOM, SIZE, TAPE, VOL, HOLD, HANDS, SAG, MPE, SCALE, BLACK, KIND, ROOT, NPARAM };
+enum Param { INST, DRONE, TONE, BEAT, AIR, WOOD, EDGE, LIFE, VIB, RATE, WARBLE, SLIDE, ROOM, SIZE, TAPE, OCT, VOL, HOLD, HANDS, SAG, MPE, SCALE, BLACK, KIND, ROOT, NPARAM };
 enum { FLUTE, BASS, NINSTR }; enum { T_OFF, T_ROOT, T_FIFTH, T_OCTAVE, NTONES };
 inline bool isSwitch(int p) { return p == HOLD || p == HANDS || p == MPE || p == SCALE || p == BLACK; }
-inline bool isChoice(int p) { return p == INST || p == TONE || p == TAPE || p >= HOLD; }
+inline bool isChoice(int p) { return p == INST || p == TONE || p == TAPE || p == OCT || p >= HOLD; }
 inline const char *instName(int i) { return i == BASS ? "BASS" : "DRONE FLUTE"; }
 inline const char *toneName(int i) { static const char *const N[NTONES] = { "OFF", "ROOT", "FIFTH", "OCTAVE" }; return N[juce::jlimit(0, NTONES - 1, i)]; }
 inline const char *noteName(int pc) { static const char *const N[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }; return N[((pc % 12) + 12) % 12]; }
@@ -24,14 +24,17 @@ struct Def { const char *id, *name; float lo, hi, def; const char *unit; };
 inline const Def DEF[NPARAM] = {
     { "inst", "FLUTE", 0, NINSTR - 1, FLUTE, "" }, { "drone", "DRONE", 0, 1, .62f, "" }, { "tone", "DRONE TONE", 0, NTONES - 1, T_ROOT, "" }, { "beat", "BEAT", 0, 1, .50f, "" },
     { "air", "AIR", 0, 1, .40f, "" }, { "wood", "WOOD", 0, 1, .50f, "" }, { "edge", "EDGE", 0, 1, .52f, "" }, { "life", "LIFE", 0, 1, .50f, "" }, { "vib", "VIBRATO", 0, 1, .55f, "" }, { "rate", "RATE", 2.5f, 7, 4.6f, "Hz" },
-    { "warble", "WARBLE", 0, 1, .50f, "" }, { "slide", "SLIDE", 0, 1, 0, "" }, { "room", "ROOM", 0, 1, .34f, "" }, { "size", "SIZE", 0, 1, .66f, "" }, { "tape", "TAPE", 0, 3, 0, "" }, { "vol", "VOLUME", -30, 12, 0, "dB" },
+    { "warble", "WARBLE", 0, 1, .50f, "" }, { "slide", "SLIDE", 0, 1, 0, "" }, { "room", "ROOM", 0, 1, .34f, "" }, { "size", "SIZE", 0, 1, .66f, "" }, { "tape", "TAPE", 0, 3, 0, "" }, { "oct", "OCT", 0, 2, 0, "" }, { "vol", "VOLUME", -30, 12, 0, "dB" },
     { "hold", "HOLD", 0, 1, 0, "" }, { "hands", "2 HANDS", 0, 1, 0, "" }, { "sag", "SAG", 0, 3, 0, "" }, { "mpe", "MPE", 0, 1, 1, "" }, { "scale", "SCALE", 0, 1, 1, "" }, { "black", "BLACK KEYS", 0, 1, 0, "" }, { "kind", "SCALE KIND", 0, scales::NSCALES - 1, 0, "" }, { "root", "ROOT", 0, 11, 4, "" } };
 /* the two instruments in the engine, their lowest tone, and what differed between the two approved examples */
 inline int engineOf(int inst) { return inst == BASS ? dr::alive::BASS_SHAKU : dr::alive::LONG_SHAKU; }
 inline int bottomOf(int inst) { return dr::alive::BOTTOM[engineOf(inst)]; }
-inline int droneOf(int inst) { return inst == BASS ? bottomOf(BASS) - 12 : bottomOf(FLUTE); }      /* E3; E1 */
+/* OCT: the melody one or two octaves lower. The drone goes along, but never below E1 */
+inline int droneOf(int inst, int oct) { return inst == BASS ? bottomOf(BASS) - 12 : bottomOf(FLUTE) - 12 * oct; }      /* E3, E2, E1; the bass E1 */
+constexpr int LOWEST = 16;      /* E0, with the root E: below that is nothing to hear, there an octave comes back */
+inline int tubeFor(int inst, int key, int pipe) { return key - pipe < bottomOf(BASS) ? dr::alive::BASS_SHAKU : engineOf(inst); }      /* what lies below E2 is played by the big tube */
 inline float levelOf(int inst, float knob) { return knob / .62f * (inst == BASS ? 1.f : .88f); }
-inline float beatOf(int inst, float knob) { return 24 * knob * knob * (inst == BASS ? 2.f : 1.f); }      /* cents between the tubes: the bass needs twice as many for the same slow beat */
+inline float beatOf(int inst, int oct, float knob) { return 24 * knob * knob * (inst == BASS || oct > 0 ? 2.f : 1.f); }      /* cents between the tubes: the bass needs twice as many for the same slow beat */
 constexpr int SPLIT = 60;      /* 2 HANDS: middle C and above is the melody, below it the left hand plays the drone, from the C an octave down */
 struct Set { int p; float v; };
 struct Preset { const char *name; std::vector<Set> set; };
@@ -101,7 +104,7 @@ private:
     dr::alive::Twin twin; dr::Tape tape; swtd::Tuning tuning; scales::Tone tone[128] {}; std::atomic<uint32_t> tones { 0 };
     struct Down { int note = 0; float vel = 0; int ch = 1; };
     struct Hand { Down held[32]; int n = 0, solo = -1; void press(Down); void lift(int note); } right, left;      /* the keys that are down, the last one sounds */
-    bool handsNow = false, pedal = false, waits[128] {}, isDown[128] {}; int instNow = 0;
+    bool handsNow = false, pedal = false, waits[128] {}, isDown[128] {}; int instNow = 0, octNow = 0;
     int droneNow = -1, droneLeft = 0;      /* the drone's key, and how long it still waits for the next phrase */
     float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, exprNow = 1, ease = 1, beatAt = 0; int untilControls = 0;
     juce::RangedAudioParameter *params[drp::NPARAM] {}; std::atomic<float> *raw[drp::NPARAM] {};

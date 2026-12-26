@@ -160,13 +160,14 @@ void Wood::fit()
         else if (l < CELLS) round(BORE_X[l - BORES], BORE_Y[l - BORES], 46, 66);
         else if (l == CELLS) m.im = cut(a, b, s, y0, { 404, 100, 640, 290 }, m.box, [](float X, float Y) {
             float q = sm(125, 130, std::hypot(X - DISC_X, (Y - DISC_Y) / .974f)) * (1 - sm(1000, 1040, X)) * sm(404, 414, X); for (int i = 0; i < 3; i++) q *= sm(22, 28, std::hypot(X - HOLE_X[i], Y - HOLE_Y[i])); const float nx = std::abs(X - NAME_X[0]), ny = std::abs(Y - NAME_Y); return q * juce::jmax(sm(84, 100, nx), sm(16, 26, ny)); });
-        else { const float x = NAME_X[l - NAMES], hw = l == NAMES ? 80.0f : 32.0f; m.im = cut(a, b, s, y0, juce::Rectangle<float>(2 * hw + 40, 64).withCentre({ x, NAME_Y }), m.box, [=](float X, float Y) { return (1 - sm(hw, hw + 18, std::abs(X - x))) * (1 - sm(17, 31, std::abs(Y - NAME_Y))); }); } });
+        else { const bool name = l < OCTS; const float x = name ? NAME_X[l - NAMES] : OCT_X[l - OCTS], y = name ? NAME_Y : OCT_Y, hw = l == NAMES ? 80.0f : name ? 32.0f : 13.0f, soft = name ? 18.0f : 10.0f; m.im = cut(a, b, s, y0, juce::Rectangle<float>(2 * (hw + soft) + 4, name ? 64.0f : 48.0f).withCentre({ x, y }), m.box, [=](float X, float Y) { return (1 - sm(hw, hw + soft, std::abs(X - x))) * (1 - sm(name ? 17.0f : 13.0f, name ? 31.0f : 23.0f, std::abs(Y - y))); }); } });
     for (int i = 0; i < LAMPS; i++) for (int w = 0; w < 2; w++) if (auto &m = made[(size_t)(2 * i + w)]; m.im.isValid()) { lamp[i].light[w] = pics::finished(m.im); lamp[i].box = m.box; }
     strip = pics::finished(pics::image(panel.bass));
     for (auto *b : panel.beads) { const float x = BEAD_X[b->index], y = BEAD_Y[b->index]; b->lamp.light[0] = pics::finished(cut(panel.dark, panel.lit, s, 0, juce::Rectangle<float>(40, 40).withCentre({ x, y }), b->lamp.box, [=](float X, float Y) { return 1 - sm(11, 19.5f, std::hypot(X - x, Y - y)); })); }
     for (auto *w : panel.words) { const float x = WORD_X[w->index], hw = (float)w->getWidth() * .5f; w->lamp.light[0] = pics::finished(cut(panel.dark, panel.lit, s, 0, w->getBounds().toFloat(), w->lamp.box, [=](float X, float Y) { return (1 - sm(hw - 9, hw - 1, std::abs(X - x))) * (1 - sm(14, 21, std::abs(Y - WORD_Y))); })); }
 }
 int Wood::who(juce::Point<int> p) { if (std::abs((float)p.y - NAME_Y) > 21) return -1; if (std::abs((float)p.x - NAME_X[0]) < 88) return 0; return std::abs((float)p.x - NAME_X[1]) < 40 ? 1 : -1; }
+int Wood::octave(juce::Point<int> p) { if (std::abs((float)p.y - OCT_Y) > 21) return -1; for (int i = 0; i < 3; i++) if (std::abs((float)p.x - OCT_X[i]) < 23.5f) return i; return -1; }
 /* six holes, opened from the open end up: E none, G one, A two, B three, D five, the octave all; what lies between is a hole covered by half */
 float Wood::open(int semi, int hole) { static const float O[13] = { 0, .45f, .75f, 1, 1.5f, 2, 2.5f, 3, 3.5f, 4.3f, 5, 5.5f, 6 }; const int q = semi > 0 && semi % 12 == 0 ? 12 : ((semi % 12) + 12) % 12; return juce::jlimit(0.0f, 1.0f, O[q] - (float)(5 - hole)); }
 Wood::Place Wood::onDisc(juce::Point<int> p, int *root)
@@ -178,9 +179,9 @@ Wood::Place Wood::onDisc(juce::Point<int> p, int *root)
 void Wood::set(int pr, int v) { panel.choose(pr, v); }
 void Wood::mouseMove(const juce::MouseEvent &e)
 {
-    int root = 0; const auto at = onDisc(e.getPosition(), &root); const int h = at == NOWHERE ? who(e.getPosition()) : at == GLASS ? 100 : 200 + root; if (h == hover) return;
+    int root = 0; const auto at = onDisc(e.getPosition(), &root); const int h = at == NOWHERE ? (octave(e.getPosition()) >= 0 ? 10 + octave(e.getPosition()) : who(e.getPosition())) : at == GLASS ? 100 : 200 + root; if (h == hover) return;
     hover = h; setMouseCursor(h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-    if (h >= 200) panel.say(juce::String("ROOT   ") + noteName(root), 900); else if (h == 100) panel.say(shownAs(KIND, panel.proc.value(KIND)), 900); else if (h >= 0) panel.say(instName(h), 900);
+    if (h >= 200) panel.say(juce::String("ROOT   ") + noteName(root), 900); else if (h == 100) panel.say(shownAs(KIND, panel.proc.value(KIND)), 900); else if (h >= 10) panel.say("OCT   " + shownAs(OCT, (float)(h - 10)), 900); else if (h >= 0) panel.say(instName(h), 900);
 }
 void Wood::mouseExit(const juce::MouseEvent &) { hover = -1; }
 void Wood::menu()
@@ -191,8 +192,8 @@ void Wood::menu()
 void Wood::mouseDown(const juce::MouseEvent &e)
 {
     int root = 0; const auto at = onDisc(e.getPosition(), &root);
-    if (e.mods.isPopupMenu()) { swtd::MidiLearn::showMenuFor(*this, panel.proc.param(at == GLASS ? KIND : at == RING ? ROOT : INST)); return; }
-    if (at == GLASS) menu(); else if (at == RING) set(ROOT, root); else if (const int i = who(e.getPosition()); i >= 0) set(INST, i);
+    if (e.mods.isPopupMenu()) { swtd::MidiLearn::showMenuFor(*this, panel.proc.param(at == GLASS ? KIND : at == RING ? ROOT : octave(e.getPosition()) >= 0 ? OCT : INST)); return; }
+    if (at == GLASS) menu(); else if (at == RING) set(ROOT, root); else if (const int o = octave(e.getPosition()); o >= 0) set(OCT, o); else if (const int i = who(e.getPosition()); i >= 0) set(INST, i);
 }
 void Wood::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &w)
 {
@@ -211,6 +212,7 @@ void Wood::step(float dt)
     for (int i = 0; i < 2; i++) { const float to = juce::jmin(1.0f, 1.25f * br[i]); light(MOUTHS + i, to, dt, 24, 7); light(BORES + i, to, dt, 14, 5); }
     const float pulse = alive && panel.proc.droning() ? .5f + .5f * panel.proc.beating() : .45f; light(CELLS, juce::jmin(1.0f, most * (.22f + 1.05f * pulse)), dt, 18, 9);
     for (int i = 0; i < 2; i++) light(NAMES + i, i == inst ? 1.0f : 0.0f, dt, 14, 8);
+    for (int i = 0; i < 3; i++) light(OCTS + i, i == panel.proc.whole(OCT) ? 1.0f : 0.0f, dt, 14, 8);
     const int d = root + 16 * panel.proc.whole(KIND) + (on ? 4096 : 0); if (d != seenDisc) { seenDisc = d; repaint(DISC.getSmallestIntegerContainer()); }
 }
 void Wood::paint(juce::Graphics &g)
@@ -368,7 +370,7 @@ DroehntEditor::DroehntEditor(DroehntProcessor &p) : AudioProcessorEditor(p), pan
         swtd::Found f; if (auto *k = dynamic_cast<dr_ui::Control *>(&c)) { f.param = proc.param(k->param); f.label = DEF[k->param].name; }
         else if (auto *b = dynamic_cast<dr_ui::Bead *>(&c)) f.label = DEF[b->param].name;
         else if (auto *w = dynamic_cast<dr_ui::Word *>(&c)) f.label = DEF[w->param].name;
-        else if (&c == &panel.wood) f.label = Wood::onDisc(at) != Wood::NOWHERE ? "THE DISC" : "THE FLUTE";
+        else if (&c == &panel.wood) f.label = Wood::onDisc(at) != Wood::NOWHERE ? "THE DISC" : Wood::octave(at) >= 0 ? "OCT" : "THE FLUTE";
         else if (&c == &panel) f.label = panel.at(at);
         return f; });
     values = std::make_unique<swtd::ValueEntry>(this, *tips);

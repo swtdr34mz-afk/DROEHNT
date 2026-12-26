@@ -66,7 +66,7 @@ class Wood : public juce::Component         /* the flute with its disc: what is 
 public:
     explicit Wood(Panel &p) : panel(p) {}
     void paint(juce::Graphics &) override;
-    bool hitTest(int x, int y) override { return who({ x, y }) >= 0 || onDisc({ x, y }) != NOWHERE; }
+    bool hitTest(int x, int y) override { return who({ x, y }) >= 0 || octave({ x, y }) >= 0 || onDisc({ x, y }) != NOWHERE; }
     void mouseMove(const juce::MouseEvent &) override;
     void mouseExit(const juce::MouseEvent &) override;
     void mouseDown(const juce::MouseEvent &) override;
@@ -74,8 +74,9 @@ public:
     void step(float dt);
     void fit();                              /* cuts out every light, at the screen's pixels */
     static int who(juce::Point<int>);        /* the flute's name there: 0 DRONE FLUTE, 1 BASS, -1: beside them */
+    static int octave(juce::Point<int>);     /* OCT: 0, 1, 2 octaves down, -1: beside the figures */
     enum Place { NOWHERE, GLASS, RING }; static Place onDisc(juce::Point<int>, int *root = nullptr);
-    enum { DROPS = 0, HOLES = 12, MOUTHS = 18, BORES = 20, CELLS = 22, NAMES = 23, LAMPS = 25 };
+    enum { DROPS = 0, HOLES = 12, MOUTHS = 18, BORES = 20, CELLS = 22, NAMES = 23, OCTS = 25, LAMPS = 28 };
     float lampAt(int i) const { return lamp[i].v; }
     float other() const { return mix; }      /* 0: cherry, 1: walnut */
     static float open(int semitone, int hole);                   /* how far a finger hole is open for this tone, 0 to 1 */

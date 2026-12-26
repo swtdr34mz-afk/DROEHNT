@@ -11,7 +11,7 @@ T,DIST=math.radians(13),34.; ct,s_=math.cos(T),math.sin(T)
 def U(px,py,h=0.): a,b=(px-750)/(100*DIST),(480-py)/(100*DIST); d=(a,s_+b*ct,-ct+b*s_); t=(h-ct*DIST)/d[2]; return a*t,-s_*DIST+d[1]*t
 def P(x,y,h): v=(x,y+s_*DIST,h-ct*DIST); dep=v[1]*s_-v[2]*ct; return 750+100*DIST*x/dep,480-100*DIST*(v[1]*ct+v[2]*s_)/dep
 mx,my=U(MED,FY,HH); on=lambda n,R,h=HH+.02:P(mx+R*math.sin(math.radians(30*n)),my+R*math.cos(math.radians(30*n)),h)
-SANS,NAME='AlegreyaSansSC-ExtraBold','DelaGothicOne'; font=lambda n,s:ImageFont.truetype(F+n+'.ttf',int(s*k)); new=lambda:Image.new('L',(W*k,H*k),0); down=lambda im:np.asarray(im.resize((W,H),Image.LANCZOS)).astype('f4')/255
+SANS,NAME='Alegreya-Droehnt','DelaGothicOne'; font=lambda n,s:ImageFont.truetype(F+n+'.ttf',int(s*k)); new=lambda:Image.new('L',(W*k,H*k),0); down=lambda im:np.asarray(im.resize((W,H),Image.LANCZOS)).astype('f4')/255
 def put(im,x,y,t,s,sp=0,anchor='m',f=SANS,v=255):
     d=ImageDraw.Draw(im); f=font(f,s); w=[d.textlength(q,font=f)+sp*k for q in t]; w[-1]-=sp*k; X=x*k-(sum(w)/2 if anchor=='m' else 0); b=f.getbbox('H'); oy=(b[1]+b[3])/2
     for q,a in zip(t,w): d.text((X,y*k-oy),q,font=f,fill=v); X+=a
