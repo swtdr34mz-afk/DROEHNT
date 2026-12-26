@@ -1,3 +1,8 @@
-__pycache__/
-build/
+*.o
+*.so
 *.wav
+/build*/
+/out/
+__pycache__/
+build*/
+build/
