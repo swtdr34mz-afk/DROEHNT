@@ -9,7 +9,7 @@ s=C.reset(8); s.view_settings.view_transform='Raw'; s.view_settings.look='None';
 def U(px,py,z=0.):
     a,b=(px-750)/(100*DIST),(480-py)/(100*DIST); ct,st_=math.cos(TILT),math.sin(TILT); d=(a,st_+b*ct,-ct+b*st_); t=(z-ct*DIST)/d[2]; return a*t,-st_*DIST+d[1]*t
 # ---------------------------------------------------------------- places, also read by draft.py
-KX=[588+159*i for i in range(6)]; KY=(566,806); VAL=[.40,.50,.52,.50,.0,.72, .42,.55,.50,.30,.34,.66]; BIG=(210,664); BIGV=.62; SW=(716,816,968,1062); FY=240; MED=622; HOLES=(806,884,962,1076,1154,1232); HY=.72; BLOCK=112; HW,HH=1.48,1.30; MR=1.24; HEAD=59
+KX=[588+159*i for i in range(6)]; KY=(560,784); VAL=[.40,.50,.52,.50,.0,.72, .42,.55,.50,.30,.34,.66]; BIG=(210,664); BIGV=.62; SW=(741,860,1029); DSW=(50,292); DY=474; TY=905; FY=240; MED=622; HOLES=(806,884,962,1076,1154,1232); HY=.72; BLOCK=112; HW,HH=1.48,1.30; MR=1.24; HEAD=59
 if not LOOK: VAL=[EM]*12; BIGV=EM
 RS,RB=.715,1.66; GS,GB=.49,1.185      # the slices, and the rings of resin in them
 # ---------------------------------------------------------------- materials with short names
@@ -58,7 +58,7 @@ def rrect(x0,y0,x1,y1,r,n=8): return [(cx+r*math.cos(a),cy+r*math.sin(a)) for cx
 RES=(.004,.50,.42); RESD=(.0018,.046,.045); BR=(1.,.66,.27)
 BRASS=M('brass'); BRASS.set(Base_Color=BRASS.mix(BRASS.rng(BRASS.noise(3.,det=7,ro=.7),.45,.75,0,.75),BR,(.42,.20,.065)),Metallic=1.,Roughness=BRASS.rng(BRASS.noise(9,det=6),.3,.7,.16,.36),Normal=BRASS.bump(BRASS.noise(60,(1,12,1),det=3),.06,.003))
 # ---------------------------------------------------------------- the leather
-SL=[(*BIG,RB)]+[(KX[i%6],KY[i//6],RS) for i in range(12)]; LAB=[(x,y-96,.66) for x,y,_ in SL[1:]]+[(BIG[0],BIG[1]-196,.80),(BIG[0],878,1.7)]
+SL=[(*BIG,RB)]+[(KX[i%6],KY[i//6],RS) for i in range(12)]; LAB=[(x,y-96,.66) for x,y,_ in SL[1:]]+[(BIG[0],DY,1.9),(BIG[0],TY,1.75),(735,TY,2.3),(1220,TY,2.3)]
 def leather():
     ppu=200; x0,x1,y0,y1=-8.4,8.4,-5.7,5.7; w,h=int((x1-x0)*ppu),int((y1-y0)*ppu); X,Y=np.meshgrid(np.linspace(x0,x1,w,dtype='f4'),np.linspace(y1,y0,h,dtype='f4')); z=np.zeros_like(X); hollow=np.zeros_like(X)
     wob=Q.field(X.shape,1.6*ppu,1.6*ppu,2,2)*.022
@@ -173,7 +173,7 @@ slice_(0,*BIG,RB,GB,BIGV)
 for i in range(12): slice_(i+1,KX[i%6],KY[i//6],RS,GS,VAL[i])
 # ---------------------------------------------------------------- lamps and the window
 LAMP=M('lamp'); LAMP.set(Base_Color=RESD,Roughness=.08,Coat_Weight=1.,Coat_Roughness=.02)
-for x in SW: a,b=U(x,HEAD); link(lathe([(.075,0),(.074,.02),(.060,.045),(.036,.060),(.004,.066)],LAMP.m,32),'lamp',None,(a,b,.004)); link(lathe([(.108,0),(.108,.016),(.100,.026),(.082,.022),(.077,.0)],BRASS.m,40),'ring',None,(a,b,.0))
+for x,y_ in [(x,HEAD) for x in SW]+[(x,DY+1) for x in DSW]: a,b=U(x,y_); link(lathe([(.075,0),(.074,.02),(.060,.045),(.036,.060),(.004,.066)],LAMP.m,32),'lamp',None,(a,b,.004)); link(lathe([(.108,0),(.108,.016),(.100,.026),(.082,.022),(.077,.0)],BRASS.m,40),'ring',None,(a,b,.0))
 a,b=U(1162,HEAD+21),U(1456,HEAD-21); w,h=b[0]-a[0],b[1]-a[1]; GL=M('glass'); GL.set(Base_Color=(.0016,.0030,.0032),Roughness=.06,Coat_Weight=1.,Coat_Roughness=.03)
 o=flat([rrect(-w/2-.05,-h/2-.05,w/2+.05,h/2+.05,.10),rrect(-w/2,-h/2,w/2,h/2,.06)],.07,.018,BRASS,'frame'); o.location=((a[0]+b[0])/2,(a[1]+b[1])/2,.025); o=flat([rrect(-w/2-.02,-h/2-.02,w/2+.02,h/2+.02,.07)],.03,.004,GL,'window'); o.location=((a[0]+b[0])/2,(a[1]+b[1])/2,.012)
 # ---------------------------------------------------------------- light: one lamp behind on the left, a cold window on the right

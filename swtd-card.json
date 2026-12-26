@@ -1,0 +1,13 @@
+{
+  "swtdCard": 1,
+  "plugin": "DROEHNT",
+  "shelf": "INSTR",
+  "kind": "wind",
+  "tile": { "code": "DRN", "name": "DROEHNT", "body": "#0a1416", "accent": "#2fe0cc" },
+  "pitch": "mpe",
+  "tip": {
+    "roles": ["lead", "drone"],
+    "genres": ["weird"],
+    "text": "DROEHNT is a flute with two tubes: you play one, the other hums along. Go down to the root and they beat against each other."
+  }
+}
