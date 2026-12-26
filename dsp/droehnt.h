@@ -9,8 +9,8 @@ namespace alive
 {
 using namespace pk;
 enum { SHAKU, LONG_SHAKU, BASS_SHAKU, NA };
-static const char *const NAME[NA] = {"SHAKUHACHI", "LONG", "BASS"};
-static const int BOTTOM[NA] = {57, 52, 45};      /* all holes closed */
+static const char *const NAME[NA] = {"HIGH", "DRONE FLUTE", "BASS DRONE FLUTE"};
+static const int BOTTOM[NA] = {57, 52, 40};      /* all holes closed */
 static const float SHIFT[NA] = {0, 5, 12};      /* a longer tube is the same tube, lower */
 constexpr int K = 48, CB = 64;
 constexpr float WA = 2.0f, WB = 2.6f, WC = 5.5f, JM = 5.5f, EBB = .22f;      /* how far the overtones (slow, middle, fast, dB) and the pitch (cents) wander */
@@ -26,7 +26,9 @@ inline void sheet(int in, float key, float dyn, float reed, Sheet &o, int pipe) 
     /* a block flute of cedar with a wide bore: round ground tone, a little octave and twelfth, hardly anything above. Softer and rounder towards the top */
     const float h = clampf((key - (float)(BOTTOM[in] + pipe)) / 19.f, 0, 1), hz1 = mtof(key);
     static const float LO[10] = {0, -15, -11, -25, -21, -31, -30, -37, -38, -43}, HI[10] = {0, -19, -25, -34, -38, -44, -48, -52, -56, -60};
-    for (int k = 0; k < K; ++k) { const int q = std::min(k, 9); const float over = (float)(k - q) * 2.6f; o.lv[k] = LO[q] + (HI[q] - LO[q]) * h - over + (k ? (dyn - .75f) * std::min(16.f, 7.f + 1.6f * k) : 0); o.ph[k] = std::fmod(2.4f * k * k + .7f * k, TAU);
+    /* the bass: a tube as thick as an arm. Its ground tone is more felt than heard, so the overtones up to 400 Hz carry it */
+    static const float BLO[10] = {0, -5, -6, -11, -13, -18, -20, -25, -28, -32}, BHI[10] = {0, -12, -14, -22, -25, -32, -36, -41, -45, -49}; const float *lo = in == BASS_SHAKU ? BLO : LO, *hi = in == BASS_SHAKU ? BHI : HI;
+    for (int k = 0; k < K; ++k) { const int q = std::min(k, 9); const float over = (float)(k - q) * 2.6f; o.lv[k] = lo[q] + (hi[q] - lo[q]) * h - over + (k ? (dyn - .75f) * std::min(16.f, 7.f + 1.6f * k) : 0); o.ph[k] = std::fmod(2.4f * k * k + .7f * k, TAU);
         if (k) { const float x = std::log2(hz1 * (float)(k + 1) / 1100.f) / 1.1f; o.lv[k] += (reed - .5f) * 16.f * std::exp(-x * x); } }
     static const float AIR[6] = {-41, -44, -42, -40, -39, -43}; for (int b = 0; b < 6; ++b) o.air[b] = AIR[b] - (in ? (in == BASS_SHAKU ? 2.2f : 1.f) * std::max(0, b - 2) * 1.5f : 0.f);
     float s = 1e-9f; for (int k = 0; k < K; ++k) s += std::pow(10.f, o.lv[k] / 10); s = 10 * std::log10(s); for (int k = 0; k < K; ++k) o.lv[k] -= s;
@@ -245,7 +247,7 @@ struct Players {
         for (auto &p : v) if (p.on) { const float to = s.cleanUp > 0 && p.key > lowest ? s.cleanUp * room((float)p.key + p.tune0) : 0.f; p.cut = p.cut < 0 ? to : p.cut + (to - p.cut) * std::min(1.f, (float)n / (.08f * sr)); }
         rough = .062f * (s.wood < .5f ? 4 * s.wood * s.wood : dB(14 * (s.wood - .5f)));
         if (std::fabs(s.wood - woodNow) > .004f) { woodNow = s.wood; const float q = std::exp2(-SHIFT[s.inst] / 30); for (auto &b : body) { b[0].peak(430 * q, 1.6f, 4 * s.wood, sr); b[1].peak(1180 * q, 2.0f, 13 * s.wood, sr); b[2].peak(2450 * q, 1.7f, 10 * s.wood, sr); } }      /* the cane's own voice */
-        const float hc = 1 - std::exp(-TAU * 55 / sr); rev.set(sr, s.size, .25f, .5f, .34f); const float dry = std::cos(s.room * PI / 2), wet = std::sin(s.room * PI / 2), ka = 1 - std::exp(-TAU * 2600 / sr);
+        const float hc = 1 - std::exp(-TAU * (s.inst == BASS_SHAKU ? 14.f : 55.f) / sr); rev.set(sr, s.size, .25f, .5f, .34f); const float dry = std::cos(s.room * PI / 2), wet = std::sin(s.room * PI / 2), ka = 1 - std::exp(-TAU * 2600 / sr);
         for (int i = 0; i < n; ++i) { float l = 0, r = 0, g[3]{};
             for (int j = 0; j < N; ++j) if (v[j].on) { float x = tick(v[j]); if (!std::isfinite(x)) { v[j].on = false; x = 0; } l += x * std::sqrt(.5f * (1 - v[j].pan)); r += x * std::sqrt(.5f * (1 + v[j].pan)); g[s.mono ? j % 3 : 0] += x;      /* the room's first answer comes from the same walls for every key */ }
             { float *y[2] = {&l, &r}; for (int c = 0; c < 2; ++c) { float &z = *y[c]; hz1[c] += hc * (z - hz1[c]); z -= hz1[c]; hz2[c] += hc * (z - hz2[c]); z -= hz2[c]; for (auto &b : body[c]) z = b.run(z); } }
