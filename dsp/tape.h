@@ -19,17 +19,18 @@ struct Tape {
         if (--step < 0) { step = 31; const float dt = 32 / sr; if (std::fabs(to - amt) > 1e-5f) { amt += (to - amt) * .02f; if (to == 0 && amt < 1e-4f) amt = 0; tune(); }
             wow += dt * .63; flut += dt * 7.3; wow -= std::floor(wow); flut -= std::floor(flut); if (r.bi() > 1 - 2 * dt * 1.4f) slowTo = r.bi(); slow += (slowTo - slow) * dt * 2.2f;
             move = amt * sr * (1.9e-4f * (std::sin(pk::TAU * (float)wow) + .9f * slow) + 2.2e-6f * std::sin(pk::TAU * (float)flut)); }
-        b[0][w] = L; b[1][w] = R; drift += (move - drift) * .002f; float *o[2] = {&L, &R};
+        b[0][w] = L; b[1][w] = R; { const float on = amt > 0 ? 1.f : 0.f; mix = mix < 0 ? on : mix + (on - mix) * .002f; } drift += (move - drift) * .002f; float *o[2] = {&L, &R};
         for (int k = 0; k < 2; ++k) {
             float x; if (amt == 0) x = b[k][(w - LAG) & 511]; else { const float d = LAG + drift; const int i = (int)d; const float f = d - (float)i; auto at = [&](int n) { return b[k][(w - n) & 511]; }; const float a = at(i - 1), m = at(i), n = at(i + 1), z = at(i + 2); x = m + .5f * f * (n - a + f * (2 * a - 5 * m + 4 * n - z + f * (3 * (m - n) + z - a))); }
-            auto &q = c[k]; if (amt > 0) {
+            auto &q = c[k]; if (amt == 0 && mix < 1e-4f) { q.e += ke * (x - q.e); q.d = q.e; q.x1 = q.l1 = q.l2 = x; q.z1 = q.z2 = q.dc = 0; }      /* off, it goes along: switched on, it must not start from nothing (that was a loud crack) */
+            else {
                 const float g = 1 + 3.2f * amt, lift = 1.1f * amt; q.e += ke * (x - q.e); const float bias = .05f * amt, y = (x + lift * (x - q.e)) * g;      /* written: treble louder, a trace of bias */
                 const float dx = y - q.x1; float s = std::fabs(dx) > 1e-3f ? (logcosh(y + bias) - logcosh(q.x1 + bias)) / dx : std::tanh(.5f * (y + q.x1) + bias); q.x1 = y; s = (s - std::tanh(bias)) / g;      /* (the mean of the curve between two samples: no aliasing) */
                 /* read: the exact reverse of the lift. s = u + lift (u - low), low += ke (u - low)  ->  u */
                 const float keep = lift * (1 - ke), u = (s + keep * q.d) / (1 + keep); q.d += ke * (u - q.d);
-                const float h = B0 * u + q.z1; q.z1 = B1 * u - A1 * h + q.z2; q.z2 = B2 * u - A2 * h; q.l1 += kl * (h - q.l1); q.l2 += kl * (q.l1 - q.l2); const float in = x; x = q.l2 + .25f * (q.l1 - q.l2); q.dc += kd * (x - in - q.dc); x -= q.dc; }      /* (the bend is not even: what it adds below 2 Hz goes) */
+                const float h = B0 * u + q.z1; q.z1 = B1 * u - A1 * h + q.z2; q.z2 = B2 * u - A2 * h; q.l1 += kl * (h - q.l1); q.l2 += kl * (q.l1 - q.l2); const float in = x; x = q.l2 + .25f * (q.l1 - q.l2); q.dc += kd * (x - in - q.dc); x = in + mix * (x - q.dc - in); }      /* (the bend is not even: what it adds below 2 Hz goes) */
             *o[k] = x; }
         w = (w + 1) & 511; }
-    float drift = 0;
+    float drift = 0, mix = -1;
 };
 }

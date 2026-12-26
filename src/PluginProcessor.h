@@ -101,12 +101,12 @@ private:
     void drone(int samples);      /* brings the second tube to what it should do now */
     void silence(); void choose(); void controls(bool atOnce = false); void render(float *, float *, int);
     void tellScale();
-    dr::alive::Twin twin; dr::Tape tape; swtd::Tuning tuning; scales::Tone tone[128] {}; std::atomic<uint32_t> tones { 0 };
+    dr::alive::Twin twin; dr::Tape tape; pk::Brake brake; swtd::Tuning tuning; scales::Tone tone[128] {}; std::atomic<uint32_t> tones { 0 };
     struct Down { int note = 0; float vel = 0; int ch = 1; };
     struct Hand { Down held[32]; int n = 0, solo = -1; void press(Down); void lift(int note); } right, left;      /* the keys that are down, the last one sounds */
     bool handsNow = false, pedal = false, waits[128] {}, isDown[128] {}; int instNow = 0, octNow = 0;
     int droneNow = -1, droneLeft = 0;      /* the drone's key, and how long it still waits for the next phrase */
-    float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, exprNow = 1, ease = 1, beatAt = 0; int untilControls = 0;
+    float cc2 = 1, cc11 = 1, wheel = 0, press1 = 0, vol = 1, exprNow = 1, beatAt = 0; int untilControls = 0;
     juce::RangedAudioParameter *params[drp::NPARAM] {}; std::atomic<float> *raw[drp::NPARAM] {};
     std::atomic<float> breathShown[2] {}, beatShown { 0 }; std::atomic<int> blocks { 0 }, fingers { -1 }; std::atomic<bool> droneShown { false };
     juce::CriticalSection nameLock; juce::String user; std::vector<float> L, R;

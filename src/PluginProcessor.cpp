@@ -45,9 +45,9 @@ void DroehntProcessor::prepareToPlay(double sr, int block)
     twin = al::Twin(); twin.prepare((float)sr); twin.rock = 0;
     for (auto *q : { &twin.a, &twin.b }) { q->s.mono = true; q->s.sneeze = 0; q->s.warm = .40f; q->s.volume = .26f; q->semis = tuning.semis; }
     right = {}; left = {}; handsNow = value(HANDS) > .5f; droneNow = -1; droneLeft = 0; pedal = false; for (auto &t : tone) t = { false, 0, -1 }; std::fill(std::begin(waits), std::end(waits), false); std::fill(std::begin(isDown), std::end(isDown), false);
-    cc2 = cc11 = exprNow = 1; wheel = press1 = 0; ease = 1; beatAt = 0; untilControls = 0; vol = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
+    cc2 = cc11 = exprNow = 1; wheel = press1 = 0; brake.prepare((float)sr, .80f); beatAt = 0; untilControls = 0; vol = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
     instNow = whole(INST); octNow = whole(OCT); twin.a.across = twin.b.across = true; twin.a.s.inst = twin.b.s.inst = engineOf(instNow); controls(true); tape.prepare((float)sr); tape.set(tapeOf(value(TAPE))); tape.amt = tape.to; tape.tune();
-    L.assign((size_t)juce::jmax(block, 512), 0.f); R = L; setLatencySamples((int)(sr * .003) + dr::Tape::LAG);
+    L.assign((size_t)juce::jmax(block, 512), 0.f); R = L; setLatencySamples(brake.look() + dr::Tape::LAG);
 }
 /* every 32 samples, so nothing steps */
 void DroehntProcessor::controls(bool atOnce)
@@ -121,13 +121,12 @@ void DroehntProcessor::render(float *l, float *r, int n)
     while (n > 0) {
         if (untilControls <= 0) { controls(); untilControls = 32; }
         const int k = juce::jmin(n, untilControls); drone(k); twin.render(a[0], a[1], k); const float to = juce::Decibels::decibelsToGain(value(VOL), -30.0f);
-        const float up = 1 - std::exp(-1.f / (.0004f * (float)getSampleRate())), down = 1 - std::exp(-1.f / (.35f * (float)getSampleRate()));
         for (int i = 0; i < k; i++) {
             float x = a[0][i], y = a[1][i]; tape.run(x, y); vol += (to - vol) * .002f; x *= vol; y *= vol;
-            /* both tubes together may be loud: eased down, slowly back; the bend at the top is only the last net */
-            const float pk = juce::jmax(std::abs(x), std::abs(y)), want = pk > .74f ? .74f / pk : 1.f; ease += (want - ease) * (want < ease ? up : down);
+            /* both tubes and the room together may be loud: dsp/room.h, Brake. The bend at the top is only the last net */
+            brake.run(x, y);
             auto safe = [](float v) { return v > .9f ? .9f + .07f * std::tanh((v - .9f) / .07f) : v < -.9f ? -.9f + .07f * std::tanh((v + .9f) / .07f) : v; };
-            l[i] = safe(x * ease); r[i] = safe(y * ease); if (!std::isfinite(l[i]) || !std::isfinite(r[i])) { l[i] = r[i] = 0; ease = 1; tape.prepare((float)getSampleRate()); } }
+            l[i] = safe(x); r[i] = safe(y); if (!std::isfinite(l[i]) || !std::isfinite(r[i])) { l[i] = r[i] = 0; brake.clear(); tape.prepare((float)getSampleRate()); } }
         l += k; r += k; n -= k; untilControls -= k; }
 }
 void DroehntProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuffer &midi)

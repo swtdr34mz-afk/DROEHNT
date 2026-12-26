@@ -75,14 +75,14 @@ struct Players {
     float steps[8]{}, recent[8]{}; int nSteps = 0, nRecent = 0; float turn = 0;
     int pipe = 0;             /* a longer (-) or shorter (+) pipe, semitones from the one in D: scales.h */
     bool across = false;      /* SPLIT: a bound line may go on to another ney, in the same breath and with the same fingers' quickness; only the colour is the other tube's */
-    Guard guard; const float *semis = nullptr;      /* another tuning (MTS-ESP): what to add to every key */
+    const float *semis = nullptr;      /* another tuning (MTS-ESP): what to add to every key */
     float warble = 0; int sneezes = 0;          /* counts them, for the picture */
     /* no two notes of a chord get the same place in time: steps of the golden section, a little shaken */
     float next() { turn += .618034f + .08f * dice.bi(); turn -= std::floor(turn); return turn; } float roll() { return .5f + .5f * dice.bi(); }
     static float halfHole(float off) { return smooth((std::fabs(off) - .22f) / .18f); }      /* a quarter tone is a hole covered by half: duller, airier, less steady */
     float shut(int in, float key, float off) const { return std::max(halfHole(off), meri(in, key - (float)pipe)); }
     static float full(const Solo &p) { return p.heavy > 0 ? 1 - .42f * p.heavy * (1 - smooth(p.t / (2.2f * p.rise + .02f))) : 1.f; }
-    void prepare(float x) { sr = x; for (int i = 0; i < N; ++i) { v[i].r.s = 0x1f3du * (uint32_t)(i * 31 + 7); v[i].tube.init((int)(x / 14)); static const float hz[6] = {250, 500, 1000, 2000, 4000, 7600}; for (int b = 0; b < 6; ++b) v[i].bd[b].set(hz[b], x); } for (auto &h : hall) h.init(x); rev.init(x); guard.prepare(x, .7f); }
+    void prepare(float x) { sr = x; for (int i = 0; i < N; ++i) { v[i].r.s = 0x1f3du * (uint32_t)(i * 31 + 7); v[i].tube.init((int)(x / 14)); static const float hz[6] = {250, 500, 1000, 2000, 4000, 7600}; for (int b = 0; b < 6; ++b) v[i].bd[b].set(hz[b], x); } for (auto &h : hall) h.init(x); rev.init(x); }
     void colour(Solo &p, bool bound) {
         if (bound) { float m = smooth(p.x); for (int k = 0; k < K; ++k) p.from.lv[k] = p.from.lv[k] + (p.to.lv[k] - p.from.lv[k]) * m; for (int b = 0; b < 6; ++b) p.from.air[b] += (p.to.air[b] - p.from.air[b]) * m; }
         const float own = std::min(1.f, 1.7f * s.life), h = height(p.in, (float)p.key + p.tune0 - (float)pipe); Rng q; q.s = 7919u * (uint32_t)(p.key * 8 + p.in + 1); for (int i = 0; i < 6; ++i) q.bi();
@@ -239,34 +239,36 @@ struct Players {
         /* pads closing */
         p.thump *= .9988f; p.thv += (p.thump * n * .02f - p.thz * .0011f - p.thv * .02f); p.thz += p.thv; 
         return o * 1.414f + q + p.thz * .02f * p.vel * (1 + 3 * s.wood); }
-    float walls = 1; float rough = .1f, low1 = 0, low2 = 0;      /* the room behind them is wide in its shimmer, its deep part stays in the middle */
+    float dryNow = -1, wetNow = 0, nearNow = 0, walls = 1; float rough = .1f, low1 = 0, low2 = 0;      /* the room behind them is wide in its shimmer, its deep part stays in the middle */
     static constexpr float SIDE = .25f;      /* the near walls colour the tone, they must not throw it from side to side. Both sides added are the same as ever */
     static constexpr float AIRN[6] = {2.6f, 1.7f, 1.3f, 2.4f, 2.6f, .55f};
     void render(float *L, float *R, int n) {
         /* nothing sounds and the room is empty: nothing to compute */
-        bool any = false; for (auto &p : v) any |= p.on; if (any) still = 0; else if (still > (int)(sr * .4f)) { rest = 9; if (!clean) { rev.clear(); for (auto &h : hall) { std::fill(h.d.b.begin(), h.d.b.end(), 0.f); h.z[0] = h.z[1] = 0; } guard.clear(); clean = true; } std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f); return; }
+        bool any = false; for (auto &p : v) any |= p.on; if (any) still = 0; else if (still > (int)(sr * .4f)) { rest = 9; if (!clean) { rev.clear(); for (auto &h : hall) { std::fill(h.d.b.begin(), h.d.b.end(), 0.f); h.z[0] = h.z[1] = 0; } clean = true; } std::fill(L, L + n, 0.f); std::fill(R, R + n, 0.f); return; }
         clean = false; { bool held = false; for (auto &p : v) held |= p.on && p.gate; rest = held ? 0 : rest + (float)n / sr; }
         for (auto &p : v) if (p.on) { const float to = s.cleanUp > 0 && p.key > lowest ? s.cleanUp * room((float)p.key + p.tune0) : 0.f; p.cut = p.cut < 0 ? to : p.cut + (to - p.cut) * std::min(1.f, (float)n / (.08f * sr)); }
         rough = .062f * (s.wood < .5f ? 4 * s.wood * s.wood : dB(14 * (s.wood - .5f)));
         if (std::fabs(s.wood - woodNow) > .004f) { woodNow = s.wood; const float q = std::exp2(-SHIFT[s.inst] / 30); for (auto &b : body) { b[0].peak(430 * q, 1.6f, 4 * s.wood, sr); b[1].peak(1180 * q, 2.0f, 13 * s.wood, sr); b[2].peak(2450 * q, 1.7f, 10 * s.wood, sr); } }      /* the cane's own voice */
         bool big = s.inst == BASS_SHAKU; for (auto &p : v) big |= p.on && p.in == BASS_SHAKU;      /* (a line may go on to the bass tube) */
-        const float hc = 1 - std::exp(-TAU * (big ? 14.f : 55.f) / sr); rev.set(sr, s.size, .25f, .5f, .34f); const float dry = std::cos(s.room * PI / 2), wet = std::sin(s.room * PI / 2), ka = 1 - std::exp(-TAU * 2600 / sr);
-        for (int i = 0; i < n; ++i) { float l = 0, r = 0, g[3]{};
+        const float hc = 1 - std::exp(-TAU * (big ? 14.f : 55.f) / sr); rev.set(sr, s.size, .25f, .5f, .34f); const float dry = std::cos(s.room * PI / 2), wet = std::sin(s.room * PI / 2), near = std::min(1.f, 2.4f * s.room), ka = 1 - std::exp(-TAU * 2600 / sr);
+        if (dryNow < 0) { dryNow = dry; wetNow = wet; nearNow = near; } const float dDry = (dry - dryNow) / n, dWet = (wet - wetNow) / n, dNear = (near - nearNow) / n;      /* (ROOM turned: no steps) */
+        for (int i = 0; i < n; ++i) { float l = 0, r = 0, g[3]{}; dryNow += dDry; wetNow += dWet; nearNow += dNear;
             for (int j = 0; j < N; ++j) if (v[j].on) { float x = tick(v[j]); if (!std::isfinite(x)) { v[j].on = false; x = 0; } l += x * std::sqrt(.5f * (1 - v[j].pan)); r += x * std::sqrt(.5f * (1 + v[j].pan)); g[s.mono ? j % 3 : 0] += x;      /* the room's first answer comes from the same walls for every key */ }
             { float *y[2] = {&l, &r}; for (int c = 0; c < 2; ++c) { float &z = *y[c]; hz1[c] += hc * (z - hz1[c]); z -= hz1[c]; hz2[c] += hc * (z - hz2[c]); z -= hz2[c]; for (auto &b : body[c]) z = b.run(z); } }
             if (raw) { L[i] = l; R[i] = r; continue; }
             float el = 0, er = 0; for (int h = 0; h < 3; ++h) { float a, b; hall[h].run(g[h], a, b); if (h & 1) std::swap(a, b); el += a; er += b; }
             { const float mid = .5f * (el + er), side = .5f * SIDE * (el - er); el = mid + side; er = mid - side; }
-            l += walls * el * std::min(1.f, 2.4f * s.room); r += walls * er * std::min(1.f, 2.4f * s.room); float wl, wr; rev.run(l, r, wl, wr, 1);
+            l += walls * el * nearNow; r += walls * er * nearNow; float wl, wr; rev.run(l, r, wl, wr, 1);
             { float side = .5f * (wl - wr); const float mid = .5f * (wl + wr); low1 += ka * (side - low1); low2 += ka * (low1 - low2); side -= .8f * low2; wl = mid + side; wr = mid - side; }
-            l = (l * dry + wl * wet) * s.volume; r = (r * dry + wr * wet) * s.volume;
-            guard.run(l, r); L[i] = l; R[i] = r; if (std::fabs(L[i]) + std::fabs(R[i]) > 2e-6f) still = 0; else ++still; } }
+            l = (l * dryNow + wl * wetNow) * s.volume; r = (r * dryNow + wr * wetNow) * s.volume;
+            L[i] = l; R[i] = r; if (std::fabs(L[i]) + std::fabs(R[i]) > 2e-6f) still = 0; else ++still; }
+        dryNow = dry; wetNow = wet; nearNow = near; }
 };
 /* TWO TUBES, ONE BREATH. The player blows into one mouthpiece with two channels: every push, every sag and every tremble of the breath reaches both.
  * a = the tube with the holes, b = the one without: always its ground tone, but never still, because the breath is not */
 struct Twin {
-    Players a, b; float beat = 5, wide = .16f, share = .8f, level = .8f, now = 0, blown = .7f, sr = 48000, tl[64], tr[64], ul[64], ur[64]; int fill = 64; float rock = -1, wheel = 0; bool endless = false, hands = false;      /* WARBLE: how much the lowest tone rocks by itself (-1: `a.warble` is set from outside), the wheel: any tone; HOLD: the drone needs no breath of its own; `hands`: the other hand plays the second tube, it also speaks alone */
-    void prepare(float x) { sr = x; a.prepare(x); b.prepare(x); a.walls = .5f; b.walls = 0; for (auto &p : b.v) p.r.s ^= 0x5bd1e995u; }
+    Players a, b; float beat = 5, wide = .16f, share = .8f, level = .8f, now = 0, blown = .7f, sr = 48000, tl[64], tr[64], ul[64], ur[64], lv = -1; int fill = 64; float rock = -1, wheel = 0; bool endless = false, hands = false;      /* WARBLE: how much the lowest tone rocks by itself (-1: `a.warble` is set from outside), the wheel: any tone; HOLD: the drone needs no breath of its own; `hands`: the other hand plays the second tube, it also speaks alone */
+    void prepare(float x) { sr = x; lv = -1; a.prepare(x); b.prepare(x); a.dryNow = b.dryNow = -1; a.walls = .5f; b.walls = 0; for (auto &p : b.v) p.r.s ^= 0x5bd1e995u; }
     static Solo *sounding(Players &p) { Solo *q = nullptr; for (auto &v : p.v) if (v.on && (!q || (v.gate && !q->gate))) q = &v; return q; }
     void block() {
         if (rock >= 0) { const Solo *q = sounding(a); float to = 0; if (q && q->gate) to = std::max(wheel, 1.6f * rock * (1 - Players::smooth(((float)(q->key - BOTTOM[q->in] - a.pipe) - .5f) / 2.f)) * Players::smooth((q->tNote - .5f) / 1.4f) * std::min(1.f, 1.25f * q->curDyn)); a.warble += .035f * (std::min(1.f, to) - a.warble); }
@@ -279,8 +281,8 @@ struct Twin {
         /* the harder the breath, the closer the two tubes come (both rise, the narrower air column more) */
         now += .01f * (beat * (1.25f - .6f * blown) - now); b.bendAll = -now / 100; b.expr = .35f + .65f * clampf(blown / .75f, .5f, 1.15f);
         b.render(ul, ur, 64); fill = 0; }
-    void render(float *L, float *R, int n) { for (int i = 0; i < n; ++i) { if (fill >= 64) block(); const int f = fill++; const float w = wide;
-        const float al = tl[f] * (1 + w), ar = tr[f] * (1 - w), bl = ul[f] * (1 - w) * level, br = ur[f] * (1 + w) * level; L[i] = al + bl; R[i] = ar + br; } }
+    void render(float *L, float *R, int n) { if (lv < 0) lv = level; for (int i = 0; i < n; ++i) { if (fill >= 64) block(); lv += (level - lv) * .004f; const int f = fill++; const float w = wide;
+        const float al = tl[f] * (1 + w), ar = tr[f] * (1 - w), bl = ul[f] * (1 - w) * lv, br = ur[f] * (1 + w) * lv; L[i] = al + bl; R[i] = ar + br; } }
 };
 }
 }

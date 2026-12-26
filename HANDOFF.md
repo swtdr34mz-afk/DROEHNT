@@ -1,8 +1,8 @@
 # HANDOFF - DRÖHNT (drone flute: two tubes, one breath, all calculated). In the DAW and in files: DROEHNT
 
 ## State (26.12.2026)
-- Both sounds approved (`tools/demo.py`, `tools/demo_bass.py`), they must stay bit for bit. Look approved (draft 1), then HOLD, 2 HANDS, SAG and TAPE were asked for and found their places.
-- The plugin is built, all of `dr_test` passes. Waiting for the owner's verdict on the Windows test version (PR with the labels `test` and `hold`; to release: take both labels off).
+- Both sounds approved (`tools/demo.py`, `tools/demo_bass.py`), they must stay as they are. Look approved (draft 1), then HOLD, 2 HANDS, SAG and TAPE were asked for and found their places.
+- Release 1.0 was given free on 26.12.2026, with the crack at OCT -1 / -2 fixed (see The brake).
 - Not done yet: homepage card, manual page, docs/panel.png on the homepage. They come with the release.
 
 ## Decisions
@@ -13,6 +13,8 @@
 - 2 HANDS: middle C (60) and above is the melody; below it the left hand plays the second tube, C an octave down = the drone's lowest tone. Then no drone word is lit; a click on one leaves the mode.
 - WARBLE: by itself on the lowest tone only, the mod wheel on any tone. No sneeze here.
 - BEAT is in cents, the bass gets twice as many (`beatOf`). The drone gets no near-wall reflections (they swallowed its ground tone by 15 dB).
+
+- The brake (`Brake` in `dsp/room.h`): the only limiter, at the very end, 8 ms ahead, holds the loudest peak for 60 ms. A fast one (0.4 ms) cracked at every loud low wave (-25 dB, louder than the tone's own overtones), worst with drone, ROOM and SIZE up. Never put a fast one back, also not inside the engine. TAPE's filters go along while it is OFF, otherwise switching it on cracks. `dr_test` checks both, and turns every knob under a low tone.
 
 ## Code
 - `dsp/droehnt.h`: HATSCHI's player with a cedar tube, `Twin` at its end ties the second tube to the first one's breath. `dsp/scales.h`, `dsp/tape.h` (from PEQUOD).
