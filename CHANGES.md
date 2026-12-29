@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: when a DAW resets all controllers (CC 121) the sustain pedal is up again, no note stays held. <!-- no-announce -->
 
 ## 1.0
 - A drone flute: one tube plays the melody, the other hums along with the same breath, and on the same tone they beat against each other
