@@ -7,6 +7,7 @@
 #include "scales.h"
 #include "tape.h"
 #include "SwtdMidiLearn.h"
+#include "SwtdBreath.h"
 #include "SwtdTuning.h"
 
 namespace drp {
@@ -91,6 +92,7 @@ public:
     void setUserName(const juce::String &n) { const juce::ScopedLock l(nameLock); user = n; }
     double uiScale = 0.0;
     std::atomic<int> program { 0 };
+    swtd::Breath blower;      /* what blows: velocity and everything on top, or one chosen controller */
     juce::AudioProcessorValueTreeState apvts;
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();

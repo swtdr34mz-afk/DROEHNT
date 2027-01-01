@@ -84,6 +84,14 @@ private:
     void menu(); void set(int param, int v); void light(int i, float to, float dt, float up, float down);
     Panel &panel; Lamp lamp[LAMPS]; juce::Image strip; float mix = -1; int hover = -1, seenDisc = -1;
 };
+class Breath : public swtd::BreathKey      /* what blows the flute: burnt into the wood under the finger holes, and a thread of light as long as the breath that comes in */
+{
+public:
+    explicit Breath(Panel &);
+private:
+    void draw(juce::Graphics &, const juce::String &says, float level, bool over) override;
+    Panel &panel;
+};
 class Help : public swtd::HelpButton { public: using swtd::HelpButton::HelpButton; void paint(juce::Graphics &) override; };
 class Cup : public swtd::KofiButton { public: void paint(juce::Graphics &) override; };
 class Panel : public juce::Component, private juce::Timer
@@ -109,6 +117,7 @@ public:
     juce::OwnedArray<Control> controls; juce::OwnedArray<Bead> beads; juce::OwnedArray<Word> words;
     Wood wood;
     float quiet = 0;                                                    /* seconds since the host last asked for sound */
+    Breath blows;
     Cup kofi; Help help { "droehnt" };
     juce::Image back; pics::Rgb dark, lit, bass, bassLit; double px = 0; juce::Typeface::Ptr face;
 private:

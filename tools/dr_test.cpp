@@ -4,6 +4,7 @@
 #include "../src/TipsText.h"
 #include "../src/Keys.h"
 #include "../src/WindowSize.h"
+#include "tools/breath_test.h"      /* (common/tools) */
 #include <iostream>
 using namespace drp;
 int main(int argc, char **argv)
@@ -88,6 +89,10 @@ int main(int argc, char **argv)
     }
     /* the panel, at rest and while it is played */
     welcome::firstRun("DROEHNT", false); welcome::seen("DROEHNT");
+    if (argc < 3) { for (float d : { 0.0f, 1.0f }) swtd::breathTest(p, ok, 64, [&] { plain(); set(DRONE, d); }, d > 0 ? "with the drone, " : "", d <= 0);
+        /* HOLD: the drone hums on without a breath, else both tubes fall silent together */
+        plain(); set(DRONE, 1); p.blower.set(2); run(.3, one({ juce::MidiMessage::controllerEvent(1, 2, 100) })); set(HOLD, 1); run(1.5, one({ on(64, .8f) })); run(1, one({ juce::MidiMessage::controllerEvent(1, 2, 0) })); const float hums = run(.5, {}); set(HOLD, 0); run(1, {}); const float gone = run(.5, {}); ok(hums > .01f && gone < 1e-3f, "HOLD: the drone hums on without breath (" + juce::String(hums, 3) + "), without HOLD both are silent"); run(1, one({ off(64) })); p.blower.set(swtd::Breath::AUTO); run(.3, one({ juce::MidiMessage::controllerEvent(1, 2, 127) })); }
+    p.setCurrentProgram(0);
     const juce::File dir = juce::File::getCurrentWorkingDirectory().getChildFile(argc > 1 ? argv[1] : "shots"); dir.createDirectory();
     std::unique_ptr<juce::AudioProcessorEditor> ed(p.createEditor()); auto *e = dynamic_cast<DroehntEditor *>(ed.get()); auto &pn = e->panel; using W = dr_ui::Wood; auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
     { const auto s = e->getWidth(); ok(s <= 1500, "the first window is no larger than 100 %: " + juce::String(s)); }
@@ -110,6 +115,7 @@ int main(int argc, char **argv)
       for (int i = 0; i <= 270; i++) { p.param(was)->setValueNotifyingHost((float)i / 270); auto im = c.createComponentSnapshot(c.getLocalBounds()).convertedToFormat(juce::Image::RGB); if (last.isValid()) { double sum = 0; int n = 0; for (int y = cy - B; y <= cy + B; y++) for (int x = cx - B; x <= cx + B; x++) if (std::hypot(x - cx, y - cy) < R) { const auto a = im.getPixelAt(x, y), b = last.getPixelAt(x, y); sum += std::abs(a.getRed() - b.getRed()) + std::abs(a.getGreen() - b.getGreen()); n++; } change.push_back((float)(sum / n)); } last = im; }
       p.param(was)->setValueNotifyingHost(back); auto sorted = change; std::sort(sorted.begin(), sorted.end()); const float mid = sorted[sorted.size() / 2], most = sorted.back(), least = sorted.front(); ok(mid > .3f && most < 3.2f * mid && least > .15f * mid, juce::String(DEF[was].name) + " turns as one piece (change per degree: " + juce::String(least, 1) + " " + juce::String(mid, 1) + " " + juce::String(most, 1) + ")"); } }
     { for (int z = 0; z < 5; z++) { e->zoom.zoomTo(z); e->sharp(); shot("zoom" + juce::String(z), 1500, 3); ok(e->zoom.zoomedSection() == z && pn.px > 1.5, "section " + juce::String(z) + " comes near, sharp: " + juce::String(pn.px, 2)); } e->zoom.zoomTo(-1); e->sharp(); ok(std::abs(pn.px - 1) < .01, "and back"); }
+    e->setSize(1500, 960); e->sharp(); swtd::breathWindow(*e, pn, pn.blows, p, ok, [&] { pn.tick(.033f); }, dir);
     welcome::stateFile("DROEHNT").replaceWithText("new"); { std::unique_ptr<juce::AudioProcessorEditor> x(p.createEditor()); auto *w = dynamic_cast<DroehntEditor *>(x.get()); w->setSize(1500, 960); w->sharp(); w->panel.tick(.03f); ok(w->welcomeCard() != nullptr, "the welcome card shows once"); save(w->createComponentSnapshot(w->getLocalBounds()), "welcome"); } welcome::seen("DROEHNT");
     { p.uiScale = 9; std::unique_ptr<juce::AudioProcessorEditor> x(p.createEditor()); const auto a = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea; ok(x->getWidth() <= a.getWidth() && x->getHeight() <= a.getHeight(), "a huge saved size opens no larger than the screen"); p.uiScale = 1; }
     ed.reset(); { double worst = 0; for (int i = 0; i < 6; i++) { std::unique_ptr<juce::AudioProcessorEditor> x(p.createEditor()); const double a = now(); x.reset(); worst = juce::jmax(worst, now() - a); } ok(worst < 400, "closing the window takes at most " + juce::String(worst, 0) + " ms"); }

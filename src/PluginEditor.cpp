@@ -231,7 +231,14 @@ void Wood::paint(juce::Graphics &g)
     panel.hotText(g, on ? "PENTA" : "ALL", { DISC_X, DISC_Y - 13 }, 31, .045f, 1, 104); gold(on ? sc.name : "TWELVE", { DISC_X, DISC_Y + 12 }, 18, .075f, GOLD.brighter(.25f), 100); gold("ON " + juce::String(noteName(root)), { DISC_X, DISC_Y + 32 }, 16, .05f, GOLD.brighter(.25f));
 }
 
-Panel::Panel(DroehntProcessor &p) : proc(p), wood(*this)
+Breath::Breath(Panel &p) : swtd::BreathKey(p.proc.blower, "WHAT BLOWS THE FLUTE"), panel(p) {}
+void Breath::draw(juce::Graphics &g, const juce::String &says, float level, bool over)
+{
+    const auto f = panel.font(23, .05f); const float a = juce::GlyphArrangement::getStringWidth(f, "BREATH"), b = juce::GlyphArrangement::getStringWidth(f, says), gap = 12, x = ((float)getWidth() - a - gap - b) * .5f, y = 16;
+    g.setColour(Colour(0xff1a0f08).withAlpha(over ? 1.f : .92f)); for (float d : { -.3f, .3f }) panel.write(g, "BREATH", { x + a * .5f + d, y }, 23, .05f); panel.hotText(g, says, { x + a + gap + b * .5f, y }, 23, .05f, 1, b);
+    if (level >= 0) thread(g, { (float)getWidth() * .5f - 90, y + 17, 180, 2 }, level, Colour(0xff1a0f08).withAlpha(.45f), RESIN, HOT);
+}
+Panel::Panel(DroehntProcessor &p) : proc(p), wood(*this), blows(*this)
 {
     setSize(W, H); setOpaque(true);
     { const auto m = pics::data("AlegreyaDroehnt_ttf"); face = juce::Typeface::createSystemTypefaceFor(m.getData(), m.getSize()); }
@@ -240,6 +247,7 @@ Panel::Panel(DroehntProcessor &p) : proc(p), wood(*this)
     for (int i = 0; i < 13; i++) { auto *c = controls.add(new Control(*this, i, rowK[i])); const auto s = Control::shape(i); c->setBounds(juce::roundToInt(s.x) - s.side / 2, juce::roundToInt(s.y) - s.side / 2, s.side, s.side); addAndMakeVisible(c); }
     for (int i = 0; i < 12; i++) addAndMakeVisible(words.add(new Word(*this, i, i < 4 ? TONE : i < 8 ? SAG : TAPE, i % 4)));
     help.withZoom().withManual(kManual, juce::String::fromUTF8("DR\xc3\x96HNT")); help.setBounds(318, 45, 28, 28); addAndMakeVisible(help); kofi.setBounds(354, 45, 28, 28); addAndMakeVisible(kofi);
+    blows.setBounds(1097 - 150, 334, 300, 44); addAndMakeVisible(blows);
     entry.setBounds(NAME.reduced(2, 5)); entry.setFont(font(21)); entry.setJustification(juce::Justification::centred); entry.setInputRestrictions(24); entry.setSelectAllWhenFocused(true); entry.setTextToShowWhenEmpty("NAME", RESIN.withAlpha(0.4f));
     entry.setColour(juce::TextEditor::backgroundColourId, Colour(0xff071312)); entry.setColour(juce::TextEditor::outlineColourId, RESIN.withAlpha(0.5f)); entry.setColour(juce::TextEditor::focusedOutlineColourId, RESIN); entry.setColour(juce::TextEditor::textColourId, HOT); entry.setColour(juce::TextEditor::highlightColourId, RESIN.withAlpha(0.35f)); entry.setColour(juce::TextEditor::highlightedTextColourId, juce::Colours::white);
     entry.onReturnKey = [this] { done(true); }; entry.onEscapeKey = [this] { done(false); }; addChildComponent(entry); entry.toFront(false);
@@ -352,7 +360,7 @@ void Cup::paint(juce::Graphics &g)
 void Panel::tick(float dt)
 {
     if (const int b = proc.beat(); b != beatSeen) { beatSeen = b; quiet = 0; } else quiet += dt;      /* the host stopped asking for sound in the middle of a tone: nobody plays */
-    wood.step(dt); for (auto *w : words) w->step(dt); for (auto *b : beads) b->step(dt);
+    wood.step(dt); blows.tick(); for (auto *w : words) w->step(dt); for (auto *b : beads) b->step(dt);
     for (auto *c : controls) { auto *p = proc.param(c->param); if (std::abs(p->getValue() - c->drawn) > 1e-5f) { c->repaint(); if (c->param == shown) repaint(DISPLAY); } else if (proc.midiLearn.isLearning(p->getParameterIndex())) c->repaint(); }
     if (note.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() > noteEnd) { note = {}; repaint(DISPLAY); }
     if (seen != soundName()) { seen = soundName(); repaint(DISPLAY); }
@@ -373,6 +381,7 @@ DroehntEditor::DroehntEditor(DroehntProcessor &p) : AudioProcessorEditor(p), pan
         else if (auto *b = dynamic_cast<dr_ui::Bead *>(&c)) f.label = DEF[b->param].name;
         else if (auto *w = dynamic_cast<dr_ui::Word *>(&c)) f.label = DEF[w->param].name;
         else if (&c == &panel.wood) f.label = Wood::onDisc(at) != Wood::NOWHERE ? "THE DISC" : Wood::octave(at) >= 0 ? "OCT" : "THE FLUTE";
+        else if (&c == &panel.blows) f.label = "BREATH";
         else if (&c == &panel) f.label = panel.at(at);
         return f; });
     values = std::make_unique<swtd::ValueEntry>(this, *tips);
