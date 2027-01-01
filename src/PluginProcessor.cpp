@@ -53,11 +53,14 @@ void DroehntProcessor::prepareToPlay(double sr, int block)
 void DroehntProcessor::controls(bool atOnce)
 {
     auto g = [atOnce](float &a, float b) { a += (b - a) * (atOnce ? 1.f : .10f); };
-    g(exprNow, juce::jlimit(0.f, 1.f, cc2 * cc11)); tellScale();
+    blower.step(); const float turned = blower.wheel() ? 0.f : wheel;      /* (the mod wheel blows: it does nothing else then) */
+    g(exprNow, blower.chosen() ? 1.f : juce::jlimit(0.f, 1.f, cc2 * cc11)); tellScale();
     for (auto *q : { &twin.a, &twin.b }) { auto &s = q->s; g(s.air, value(AIR)); g(s.life, value(LIFE)); g(s.vib, value(VIB)); g(s.vibHz, value(RATE)); g(s.wood, value(WOOD)); g(s.reed, value(EDGE)); g(s.room, value(ROOM)); g(s.size, value(SIZE)); s.slide = value(SLIDE); s.sag = value(SAG) / 3.f; }
     tape.set(tapeOf(value(TAPE)));
     twin.a.expr = exprNow; twin.a.pushKey = press1; twin.a.mpe = value(MPE) > .5f; twin.endless = value(HOLD) > .5f; twin.hands = handsNow; twin.b.pushKey = handsNow ? press1 : 0; twin.b.mpe = twin.a.mpe;
-    g(twin.level, levelOf(instNow, value(DRONE))); g(twin.beat, beatOf(instNow, octNow, value(BEAT))); g(twin.rock, value(WARBLE)); g(twin.wheel, wheel);
+    /* one breath for both tubes. HOLD: the drone needs none of its own */
+    twin.a.blown = blower.blown(); twin.a.hush = swtd::Breath::fade(twin.a.blown); twin.a.touchOnly = blower.touch(); twin.b.blown = handsNow ? twin.a.blown : -1; twin.b.hush = twin.endless ? 1.f : twin.a.hush; twin.b.touchOnly = handsNow && twin.a.touchOnly;
+    g(twin.level, levelOf(instNow, value(DRONE))); g(twin.beat, beatOf(instNow, octNow, value(BEAT))); g(twin.rock, value(WARBLE)); g(twin.wheel, turned);
 }
 /* which neighbours a finger may brush: the tones of the scale; without one the player goes by what was just played */
 void DroehntProcessor::tellScale()
@@ -140,7 +143,7 @@ void DroehntProcessor::processBlock(juce::AudioBuffer<float> &buf, juce::MidiBuf
         from += c; } };
     if (auto *h = getPlayHead()) if (const auto at = h->getPosition()) { if (rolls && !at->getIsPlaying()) halted = true; rolls = at->getIsPlaying(); }
     tuning.update(); choose(); int pos = 0;
-    for (const auto meta : midi) { const int at = juce::jlimit(0, n, meta.samplePosition); if (at > pos) { out(pos, at); pos = at; } if (meta.numBytes > 3) continue; /* (SysEx: nothing here, and copying it would need memory) */ const auto m = meta.getMessage(); if (!midiLearn.handle(m, *this, value(MPE) > .5f && m.getChannel() > 1)) handle(m); }
+    for (const auto meta : midi) { const int at = juce::jlimit(0, n, meta.samplePosition); if (at > pos) { out(pos, at); pos = at; } if (meta.numBytes > 3) continue; /* (SysEx: nothing here, and copying it would need memory) */ const auto m = meta.getMessage(); const bool blew = blower.take(m); if (!midiLearn.handle(m, *this, value(MPE) > .5f && m.getChannel() > 1) && !blew) handle(m); }
     if (pos < n) out(pos, n);
     for (int ch = 2; ch < buf.getNumChannels(); ch++) buf.clear(ch, 0, n);
     /* what the picture shows */
@@ -159,12 +162,12 @@ void DroehntProcessor::setCurrentProgram(int i)
 }
 void DroehntProcessor::getStateInformation(juce::MemoryBlock &dest)
 {
-    auto st = apvts.copyState(); st.setProperty("uiScale", uiScale, nullptr); st.setProperty("program", program.load(), nullptr); st.setProperty("user", userName(), nullptr); midiLearn.save(st, *this);
+    auto st = apvts.copyState(); st.setProperty("uiScale", uiScale, nullptr); st.setProperty("program", program.load(), nullptr); st.setProperty("user", userName(), nullptr); blower.save(st); midiLearn.save(st, *this);
     if (auto x = st.createXml()) copyXmlToBinary(*x, dest);
 }
 void DroehntProcessor::setStateInformation(const void *data, int size)
 {
-    if (auto x = getXmlFromBinary(data, size)) if (x->hasTagName(apvts.state.getType())) { auto t = juce::ValueTree::fromXml(*x); uiScale = (double)t.getProperty("uiScale", 0.0); program = juce::jlimit(0, getNumPrograms() - 1, (int)t.getProperty("program", 0)); setUserName(t.getProperty("user", "").toString()); midiLearn.load(t, *this);
+    if (auto x = getXmlFromBinary(data, size)) if (x->hasTagName(apvts.state.getType())) { auto t = juce::ValueTree::fromXml(*x); uiScale = (double)t.getProperty("uiScale", 0.0); program = juce::jlimit(0, getNumPrograms() - 1, (int)t.getProperty("program", 0)); setUserName(t.getProperty("user", "").toString()); blower.load(t); midiLearn.load(t, *this);
         apvts.replaceState(t); }
 }
 juce::AudioProcessorEditor *DroehntProcessor::createEditor() { return new DroehntEditor(*this); }

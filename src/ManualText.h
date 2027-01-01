@@ -10,7 +10,7 @@ static const swtd::ManLine kManual[] = {
     { 'R', "STEP 3 Bind the notes", "Hold a key and press the next one: a finger opens or closes a hole. SLIDE makes it glide." },
     { 'R', "STEP 4 Go down to the root", "Now both tubes play the same tone and beat against each other. BEAT sets how fast. The burnt cells around the disc pulse with it." },
     { 'R', "STEP 5 Warble", "Hold the lowest tone: it rocks into its octave. WARBLE sets how much, the mod wheel does it on any tone." },
-    { 'R', "STEP 6 Breathe", "Pressure, a breath controller (CC 2) or CC 11 blow harder. Both tubes follow." },
+    { 'R', "STEP 6 Breathe", "BREATH under the finger holes: click it and choose what blows, aftertouch, mod wheel, breath controller (CC 2), CC 11, or Learn any other. Then it alone decides, from silence to full. AUTO: velocity, with pressure, CC 2 and CC 11 on top. Both tubes follow." },
     { 'H', "The drone", "" },
     { 'R', "OFF ROOT FIFTH OCTAVE", "What the second tube plays. Change it while it sounds." },
     { 'R', "HOLD", "The drone goes on without you. Switch it off, or stop your DAW, and it ends." },

@@ -25,3 +25,8 @@
 ## Tests
 - `cmake -B build-tools -G Ninja -DDR_TOOLS=ON -DDR_FORMATS=VST3`, target `dr_test`, `xvfb-run -a .../dr_test DIR` (all) or `DIR panel` (pictures only); `paint_bench` for the drawing time.
 - The engine alone: `tools/build.sh`, `demo.py OUT.wav`, `demo_bass.py OUT.wav`.
+
+## BREATH (January 2027)
+- What blows: AUTO (as before, same sound), aftertouch, or one CC alone from silence to full, with Learn. Shared code: `common/SwtdBreath.h`, test `common/tools/breath_test.h`. Kept with the project (property `breath`), not a parameter, not part of a sound.
+- The switch is burnt into the wood under the finger holes. Both tubes fall silent with it, with HOLD the drone hums on. With a chosen CC the breath does not run out by itself (`ebb`).
+- Approved on 1 January 2027, released together with the other seven wind instruments (one shared Discord post).
