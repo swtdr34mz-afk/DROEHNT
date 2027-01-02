@@ -27,4 +27,5 @@ static const swtd::ManLine kManual[] = {
     { 'P', "Switch MPE on and set the keyboard's bend range to 48. The melody bends, the drone stands still.", "" },
     { 'H', "Another tuning", "" },
     { 'P', "DROEHNT follows M1CR0 and every other MTS-ESP master.", "" },
+    { 0, nullptr, nullptr },   /* the end: without it the manual reads on behind the list */
 };
