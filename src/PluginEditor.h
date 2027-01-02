@@ -4,6 +4,7 @@
  * Everything is one rendered picture (tools/design/scene.py); light from inside shows what sounds and what is set: the finger holes, the breath in both tubes,
  * and the burnt cells around the disc, which pulse as the two tubes beat against each other. */
 #pragma once
+#include "../common/SwtdPicture.h"
 #include "PluginProcessor.h"
 #include "Pictures.h"
 #include "SwtdKofi.h"
@@ -143,5 +144,6 @@ private:
     std::unique_ptr<swtd::Tips> tips; std::unique_ptr<swtd::ValueEntry> values; std::unique_ptr<welcome::Card> card; double nearBefore = 0;
     double wanted() const;
     DroehntProcessor &proc; bool ready = false;
+    swtd::SoftWindow softWindow { *this };      /* Windows: drawn in software (SwtdPicture.h) */
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DroehntEditor)
 };
